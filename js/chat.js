@@ -91,8 +91,28 @@ function route(text) {
     case 'loan': return startLoan(NLP.parseLoan(text), 'chat');
     case 'informal': return startInformal(NLP.parseInformal(text));
     default:
+      if (isLive() && navigator.onLine) return aiRoute(text);
       return bot(P('Mình chưa hiểu lắm 😅 Bạn có thể ghi nợ (“Mua trà sữa cho Bảo 45k”), thêm khoản vay, hỏi “mình còn nợ bao nhiêu?” hoặc nhờ tư vấn trả nợ.', 'I didn\'t quite get that 😅 You can record a debt (“Bought milk tea for Bao 45k”), add a loan, ask “how much do I owe?” or ask for repayment advice.'), { chips: quickChips() });
   }
+}
+/* ---------- AI fallback (signed-in): only for messages the rules can't parse ---------- */
+const notUnderstood = () => bot(P('Mình chưa hiểu lắm 😅 Bạn có thể ghi nợ (“Mua trà sữa cho Bảo 45k”), thêm khoản vay, hỏi “mình còn nợ bao nhiêu?” hoặc nhờ tư vấn trả nợ.', 'I didn\'t quite get that 😅 You can record a debt (“Bought milk tea for Bao 45k”), add a loan, ask “how much do I owe?” or ask for repayment advice.'), { chips: quickChips() });
+const dropNulls = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v != null));
+async function aiRoute(text) {
+  UI.typing = true; refreshChat();
+  let r = null;
+  try { r = await Cloud.aiParse(text); } catch (e) { if (e.code === 'daily_limit') { UI.typing = false; refreshChat(); return bot(P('Hôm nay Shelly đã dùng hết lượt AI. Bạn thử viết rõ hơn: ai, bao nhiêu, khi nào trả nhé.', 'Shelly has used up today\'s AI allowance. Try spelling it out: who, how much, and when.')); } }
+  UI.typing = false; refreshChat();
+  if (r?.intent === 'informal' && r.informal?.amount) {
+    const d = dropNulls(r.informal);
+    if (d.desc) d.desc = P(d.desc, d.desc);
+    return startInformal(Object.assign(d, { source: 'ai' }));
+  }
+  if (r?.intent === 'loan' && r.loan && (r.loan.balance || r.loan.principal)) {
+    const l = dropNulls(r.loan);
+    return startLoan(Object.assign(l, { balance: l.balance || l.principal, providerOk: !!l.provider }), 'chat');
+  }
+  return notUnderstood();
 }
 const quickChips = () => [chip('Ghi khoản mới', 'New record', { act: 'starter', s: 'record' }), chip('Thêm khoản vay', 'Add a loan', { act: 'starter', s: 'loan' }), chip('Tư vấn trả nợ', 'Repayment advice', { act: 'starter', s: 'plan' }), sayChip('Mình còn nợ bao nhiêu?', 'How much do I owe?')];
 
@@ -315,6 +335,7 @@ function handleUpload(file) {
   if (!file) return;
   const isImg = /^image\//.test(file.type);
   const finish = src => {
+    UI.lastUpload = src;
     pushMsg({ from: 'me', kind: 'image', src, name: file.name });
     think(() => bot(P('Mình nhận được rồi! Đây là loại giấy tờ gì?', 'Got it! What kind of document is this?'), {
       chips: [chip('📄 Hợp đồng / sao kê vay', '📄 Loan contract / statement', { act: 'docType', d: 'loan' }), chip('🧾 Hoá đơn', '🧾 Receipt', { act: 'docType', d: 'receipt' }), chip('📲 Ảnh chuyển khoản', '📲 Transfer screenshot', { act: 'docType', d: 'transfer' })]
@@ -324,6 +345,7 @@ function handleUpload(file) {
   else finish(null);
 }
 function docType(t) {
+  if (isLive()) return docTypeLive(t);
   pushMsg({ from: 'me', kind: 'text', text: { loan: L('Hợp đồng vay', 'Loan contract'), receipt: L('Hoá đơn', 'Receipt'), transfer: L('Ảnh chuyển khoản', 'Transfer screenshot') }[t] });
   UI.typing = true; refreshChat();
   setTimeout(() => {
@@ -357,4 +379,62 @@ function startVoice(onText) {
     r.start(); $$('[data-act="voice"]').forEach(x => x.classList.add('mic-on'));
     toast(L('Đang nghe… 🎙️', 'Listening… 🎙️'));
   } catch (e) { toast(L('Không bật được micro', 'Couldn\'t start the microphone')); }
+}
+
+/* ---------- real document reading (signed-in, Gemini) ---------- */
+function docTypeLive(t) {
+  const src = UI.lastUpload;
+  pushMsg({ from: 'me', kind: 'text', text: { loan: L('Hợp đồng vay', 'Loan contract'), receipt: L('Hoá đơn', 'Receipt'), transfer: L('Ảnh chuyển khoản', 'Transfer screenshot') }[t] });
+  if (!src) return bot(P('Mình chỉ đọc được ảnh (JPG, PNG) dưới 6 MB. Bạn chụp lại hoặc kể cho mình các thông tin chính nhé.', 'I can only read images (JPG, PNG) under 6 MB. Take a photo or just tell me the key details.'));
+  if (!S.prefs.aiDocs) return aiConsentSheet(() => readDoc(t, src));
+  readDoc(t, src);
+}
+async function readDoc(t, src) {
+  UI.typing = true; refreshChat();
+  let r = null, err = null;
+  try { r = await Cloud.aiExtract(t, src); } catch (e) { err = e; }
+  UI.typing = false; refreshChat();
+  if (err) return bot(err.code === 'daily_limit'
+    ? P('Hôm nay Shelly đã dùng hết lượt đọc ảnh. Bạn kể cho mình các thông tin chính nhé.', 'Shelly has used up today\'s image reading. Just tell me the key details.')
+    : P('Mình chưa đọc được ảnh này. Bạn kể cho mình các thông tin chính nhé.', 'I couldn\'t read this image. Just tell me the key details.'));
+  const note = P('🔍 Shelly đã đọc ảnh. Bạn kiểm tra kỹ các con số trước khi lưu nhé.', '🔍 Shelly read the image. Please check the numbers before saving.');
+  if (t === 'loan') {
+    const l = dropNulls(r.loan);
+    if (!l.balance && !l.principal && !l.monthly) return bot(P('Mình không thấy thông tin khoản vay trong ảnh này.', 'I couldn\'t find loan details in this image.'));
+    bot(note);
+    return startLoan(Object.assign(l, { balance: l.balance || l.principal, providerOk: !!l.provider }), 'upload');
+  }
+  if (t === 'receipt') {
+    const rc = r.receipt;
+    if (!rc?.total) return bot(P('Mình không thấy tổng tiền trong hoá đơn này.', 'I couldn\'t find a total on this receipt.'));
+    const desc = rc.merchant || L('Hoá đơn', 'Receipt');
+    bot(note);
+    return bot(P(`${desc} – tổng ${vnd(rc.total)}. Bạn muốn ghi thế nào?`, `${desc} – total ${vnd(rc.total)}. How should I record it?`), {
+      chips: [...S.groups.map(g => ({ t: P(`Chia trong ${g.name}`, `Split in ${g.name}`), act: 'groupAdd', gid: g.id, amount: rc.total, desc })), chip('Một người nợ tôi', 'One person owes me', { act: 'receiptOne', amount: rc.total, desc })]
+    });
+  }
+  const tr = r.transfer;
+  if (!tr?.amount) return bot(P('Mình không thấy số tiền trong ảnh chuyển khoản này.', 'I couldn\'t find an amount in this transfer screenshot.'));
+  bot(note);
+  const desc = tr.note || L('Chuyển khoản', 'Bank transfer');
+  startInformal(dropNulls({ dir: tr.direction === 'received' ? 'out' : 'in', amount: tr.amount, person: tr.counterpart, desc: P(desc, desc), source: 'upload' }));
+}
+/** Group expense: scan a receipt to fill in the description and total. */
+function scanExpenseReceipt(file) {
+  if (!/^image\//.test(file.type) || file.size > 6e6) return toast(L('Chọn ảnh dưới 6 MB', 'Pick an image under 6 MB'));
+  const fr = new FileReader();
+  fr.onload = () => {
+    const run = async () => {
+      toast(L('Shelly đang đọc hoá đơn…', 'Shelly is reading the receipt…'));
+      try {
+        const r = await Cloud.aiExtract('receipt', fr.result);
+        if (!r.receipt?.total || UI.flow?.type !== 'expense') return toast(L('Không đọc được tổng tiền', 'Couldn\'t read the total'));
+        UI.flow.d.desc = r.receipt.merchant || L('Hoá đơn', 'Receipt'); UI.flow.d.total = r.receipt.total; UI.flow.step = 'payer';
+        renderExpense(!$('#sheet').classList.contains('open'));
+        toast(L(`Đã đọc: ${vnd(r.receipt.total)} – kiểm tra lại nhé`, `Read ${vnd(r.receipt.total)} – please check`));
+      } catch (e) { toast(L('Không đọc được hoá đơn', 'Couldn\'t read the receipt')); }
+    };
+    if (!S.prefs.aiDocs) { const flow = UI.flow; aiConsentSheet(() => { UI.flow = flow; run(); }); } else run();
+  };
+  fr.readAsDataURL(file);
 }

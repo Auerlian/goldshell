@@ -73,7 +73,8 @@ function homeTab() {
 }
 
 function campaignCarousel() {
-  const list = CAMPAIGNS.filter(c => c.own || S.prefs.offers);
+  // signed-in: partner campaigns stay hidden until there are real partners
+  const list = CAMPAIGNS.filter(c => c.own || (!isLive() && S.prefs.offers));
   return `<div class="carousel" aria-label="${L('Chương trình', 'Programmes')}">${list.map(c => `
     <button class="camp" style="background:${c.bg}" data-act="${c.own ? 'tetPlan' : 'push'}" data-screen="campaign" data-id="${c.id}">
       <span class="camp-top"><span class="camp-partner">${c.own ? '' : `<i style="background:${c.accent}"></i>${esc(c.partner)}`}</span>${c.own ? `<span class="tag-own">Goldshell</span>` : `<span class="tag-sp">${L('Tài trợ', 'Sponsored')}</span>`}</span>
@@ -88,7 +89,7 @@ function campaignCarousel() {
 function chatScreen() {
   return `<div class="layer-head chat-head">
       <button class="icon-btn" data-act="back" aria-label="${L('Quay lại', 'Back')}">${I.back}</button>
-      <div class="chat-id">${shelly(38, 'happy')}<div><b>Shelly</b><span class="tiny muted">${L('Trợ lý tài chính · AI mô phỏng', 'Money companion · simulated AI')}</span></div></div>
+      <div class="chat-id">${shelly(38, 'happy')}<div><b>Shelly</b><span class="tiny muted">${isLive() ? L('Trợ lý tài chính · có AI hỗ trợ', 'Money companion · AI-assisted') : L('Trợ lý tài chính · AI mô phỏng', 'Money companion · simulated AI')}</span></div></div>
       <button class="icon-btn" data-act="chatMenu" aria-label="${L('Tuỳ chọn', 'Options')}">${I.gear}</button>
     </div>
     <div class="msgs" id="msgs"></div>

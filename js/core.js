@@ -6,7 +6,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const uid = (p = 'id') => p + '_' + Math.random().toString(36).slice(2, 9);
+// ids are shared with the server (group messages are global), so they must be globally unique
+const uid = (p = 'id') => p + '_' + (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sum = a => a.reduce((x, y) => x + (+y || 0), 0);
 const round1k = n => Math.round(n / 1000) * 1000;
@@ -16,7 +17,8 @@ let S = null;                       // persisted state
 const UI = { tab: 'home', stack: [], flow: null, scenario: null, priority: null, chatBusy: false, aggTab: 'in', inFilter: 'all', showWhy: false, projMode: 'plan' };
 
 /* ---------- i18n ---------- */
-const L = (vi, en) => (S && S.lang === 'en') ? en : vi;      // inline bilingual string
+const preLang = () => { try { return localStorage.getItem('gs.lang') || 'vi'; } catch (e) { return 'vi'; } };
+const L = (vi, en) => (S ? S.lang : preLang()) === 'en' ? en : vi;      // inline bilingual string
 const P = (vi, en) => ({ vi, en });                           // stored bilingual pair
 const tx = p => p == null ? '' : typeof p === 'string' ? p : ((S && S.lang === 'en') ? (p.en ?? p.vi) : (p.vi ?? p.en));
 
@@ -84,7 +86,12 @@ const num1 = (n, d = 1) => S.lang === 'en' ? (+n.toFixed(d)).toString() : (+n.to
 /* ---------- persistence ---------- */
 const STORE = 'goldshell.v1';
 function loadState() { try { const r = localStorage.getItem(STORE); if (r) return JSON.parse(r); } catch (e) { } return null; }
-function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { } }
+// Demo mode keeps everything in this browser. Signed-in mode keeps a per-user cache and syncs to the cloud.
+function save() {
+  if (typeof Cloud !== 'undefined' && Cloud.live) return Cloud.schedule();
+  try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { }
+}
+const isLive = () => typeof Cloud !== 'undefined' && Cloud.live;
 
 /* ---------- toast / sheet / celebration ---------- */
 let toastTimer = null;

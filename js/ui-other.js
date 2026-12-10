@@ -75,7 +75,9 @@ function notifPrefsSheet() {
     ${tg('milestones', L('Cột mốc & thành tích', 'Milestones & achievements'))}
     ${tg('offers', L('Ưu đãi đối tác', 'Partner offers'), L('Luôn được đánh dấu “Tài trợ”', 'Always labelled “Sponsored”'))}
     ${tg('quiet', L('Không làm phiền 22:00–07:00', 'Quiet hours 22:00–07:00'))}
+    <div id="pushRow"></div>
     <button class="btn btn-ghost btn-block mt12" data-act="toneSheet">${I.smile} ${L('Phong cách nhắc nhở của Shelly', 'Shelly\'s reminder style')}</button>`);
+  if (isLive()) pushRowHTML().then(h => { const el = $('#pushRow'); if (el) el.innerHTML = h; });
 }
 function toneSheet() {
   const opts = [['funny', '😆', P('Hài hước', 'Humorous')], ['friendly', '🐢', P('Thân thiện', 'Friendly')], ['serious', '📋', P('Nghiêm túc', 'Serious')]];
@@ -107,7 +109,8 @@ function startQuickPay(ds) {
 const BANKS = ['SaoMai Bank', 'Lotus Bank', 'Sen Vàng Bank', 'Bamboo Bank', 'Mây Xanh Bank', 'Phượng Hồng Bank']; // fictional – simulation only
 function renderPay(open) {
   const f = UI.flow, t = f.t; let h = '';
-  if (f.step === 'review') {
+  if (isLive() && f.step === 'review') h = payLiveHTML(t);
+  else if (f.step === 'review') {
     h = `<h2 class="sheet-title">${L('Trả nhanh', 'Quick Pay')}</h2>
       <div class="pay-card"><span class="muted tiny">${L('Số tiền', 'Amount')}</span><div class="pay-amt">${vnd(t.amount)}</div>
         <div class="kv"><div><span>${L('Người nhận', 'To')}</span><b>${esc(t.name)}</b></div><div><span>${L('Tài khoản', 'Account')}</span><b>${esc(t.account)}</b></div><div><span>${L('Nội dung', 'Reference')}</span><b>${esc(t.memo)}</b></div>${t.due ? `<div><span>${L('Hạn', 'Due')}</span><b>${fmtDate(t.due, true)}</b></div>` : ''}${t.fee ? `<div><span>${L('Gồm phí trả trước hạn', 'Incl. early repayment fee')}</span><b>${vnd(t.fee)}</b></div>` : ''}</div>
@@ -226,6 +229,7 @@ function profileTab() {
       ${item('openAgg', I.outArrow, L('Thống kê khoản vay', 'Loans & payments'), vnd(totalOwed()), 'data-tab="out"')}
       ${item('linkedAccounts', I.link, L('Tài khoản liên kết', 'Connected accounts'), L('Sắp ra mắt', 'Coming soon'))}
     </div>
+    ${isLive() ? accountSection(item) : ''}
     <div class="set-group"><div class="set-title">${L('Cài đặt', 'Settings')}</div>
       <div class="set-row static"><span class="set-ico">${I.globe}</span><span class="row-main"><b>${L('Ngôn ngữ', 'Language')}</b></span><div class="seg sm"><button class="${S.lang === 'vi' ? 'on' : ''}" data-act="setLang" data-l="vi">VI</button><button class="${S.lang === 'en' ? 'on' : ''}" data-act="setLang" data-l="en">EN</button></div></div>
       ${item('notifPrefs', I.bell, L('Thông báo & nhắc nhở', 'Notifications & reminders'), L(`Nhắc trước ${S.prefs.reminderDays} ngày`, `${S.prefs.reminderDays} days before due`))}
@@ -234,19 +238,24 @@ function profileTab() {
     </div>
     <div class="set-group"><div class="set-title">${L('Dữ liệu', 'Data')}</div>
       ${item('exportData', I.download, L('Xuất dữ liệu', 'Export my data'), 'JSON')}
-      ${item('resetDemo', I.refresh, L('Khôi phục dữ liệu mẫu', 'Restore sample data'))}
+      ${isLive() ? '' : item('resetDemo', I.refresh, L('Khôi phục dữ liệu mẫu', 'Restore sample data'))}
+      ${!isLive() && Cloud.enabled ? item('leaveDemo', I.user, L('Đăng nhập với Zalo', 'Sign in with Zalo'), L('Thoát bản dùng thử', 'Leave the trial')) : ''}
       <button class="set-row danger" data-act="deleteData"><span class="set-ico">${I.trash}</span><span class="row-main"><b>${L('Xoá toàn bộ dữ liệu', 'Delete all my data')}</b></span></button>
     </div>
-    <div class="set-group"><div class="set-title">${L('Về Goldshell', 'About')}</div>${item('aboutSheet', I.info, L('Về bản mẫu này', 'About this prototype'), L('Tính năng thật & mô phỏng', 'What\'s real vs simulated'))}</div>
+    <div class="set-group"><div class="set-title">${L('Về Goldshell', 'About')}</div>${item('aboutSheet', I.info, isLive() ? L('Về Goldshell', 'About Goldshell') : L('Về bản mẫu này', 'About this prototype'), L('Tính năng thật & mô phỏng', 'What\'s real vs simulated'))}</div>
     <p class="tiny muted center mt16">Goldshell · ${L('Nợ nhỏ, nợ to. Shelly nhớ cho.', 'Small debts. Big peace of mind.')}</p>
   </div>`;
 }
 function aboutSheet() {
   const real = [P('Tính toán trả nợ, so sánh 6 chiến lược, thử cú sốc', 'Repayment maths, 6-strategy comparison, stress tests'), P('Ghi nợ bằng ngôn ngữ tự nhiên (luật, không dùng AI thật)', 'Natural-language recording (rule-based, no real AI)'), P('Chia tiền nhóm, bù trừ & quyết toán', 'Group splitting, netting & settlement'), P('Lưu dữ liệu trên máy (localStorage)', 'On-device storage (localStorage)'), P('Song ngữ Việt – Anh', 'Vietnamese & English')];
   const sim = [P('Đọc ảnh hợp đồng/hoá đơn (dùng kết quả mẫu)', 'Contract/receipt reading (sample result)'), P('App ngân hàng, VietQR, xác minh giao dịch', 'Bank app, VietQR, transaction verification'), P('Bạn bè xác nhận qua link web', 'Friends confirming via web link'), P('Gửi đăng ký tới đối tác, quảng cáo', 'Partner applications, advertising'), P('SMS, thông báo đẩy', 'SMS & push notifications')];
-  openSheet(`<h2 class="sheet-title">${L('Về bản mẫu này', 'About this prototype')}</h2>
+  if (isLive()) {
+    real.splice(0, real.length, P('Đăng nhập bằng Zalo, dữ liệu lưu trong tài khoản và đồng bộ giữa các thiết bị', 'Sign in with Zalo; data saved to your account and synced across devices'), P('Tính toán trả nợ, so sánh 6 chiến lược, thử cú sốc', 'Repayment maths, 6-strategy comparison, stress tests'), P('Nhóm chia tiền với thành viên thật, link mời, bù trừ & quyết toán', 'Groups with real members, invite links, netting & settlement'), P('Link xác nhận khoản nợ cho bạn bè (không cần tài khoản)', 'Debt confirmation links for friends (no account needed)'), P('Mã VietQR thật để chuyển khoản', 'Real VietQR codes for bank transfers'), P('Shelly dùng AI (Google Gemini) khi luật không hiểu tin nhắn, và để đọc ảnh hợp đồng/hoá đơn', 'Shelly uses AI (Google Gemini) when the rules can\'t parse a message, and to read contract/receipt photos'), P('Thông báo đẩy nhắc hạn trả', 'Push reminders for due dates'));
+    sim.splice(0, sim.length, P('Xác minh giao dịch ngân hàng tự động (bạn tự bấm “đã trả”)', 'Automatic bank transaction checks (you mark payments yourself)'), P('Liên kết tài khoản ngân hàng', 'Connected bank accounts'), P('Ưu đãi đối tác (chưa có đối tác)', 'Partner offers (no partners yet)'), P('Khoá app bằng Face ID / vân tay', 'Face ID / fingerprint lock'));
+  }
+  openSheet(`<h2 class="sheet-title">${isLive() ? L('Về Goldshell', 'About Goldshell') : L('Về bản mẫu này', 'About this prototype')}</h2>
     <div class="card-title">✅ ${L('Hoạt động thật', 'Working for real')}</div><ul class="method">${real.map(x => `<li>${esc(tx(x))}</li>`).join('')}</ul>
-    <div class="card-title mt12">🧪 ${L('Mô phỏng (tích hợp tương lai)', 'Simulated (future integrations)')}</div><ul class="method">${sim.map(x => `<li>${esc(tx(x))}</li>`).join('')}</ul>
+    <div class="card-title mt12">🧪 ${isLive() ? L('Chưa có', 'Not yet available') : L('Mô phỏng (tích hợp tương lai)', 'Simulated (future integrations)')}</div><ul class="method">${sim.map(x => `<li>${esc(tx(x))}</li>`).join('')}</ul>
     <p class="tiny muted mt12">${L('Đối tác trong bản mẫu (SaoMai Bank, Lotus Wallet, Bamboo Finance) là hư cấu. Goldshell không cung cấp tư vấn đầu tư.', 'Partners in this prototype (SaoMai Bank, Lotus Wallet, Bamboo Finance) are fictional. Goldshell does not provide investment advice.')}</p>`);
 }
 function privacySheet() {
@@ -275,10 +284,11 @@ function renderOnboarding() {
   else o.innerHTML = `<div class="onb-in">
       <div class="onb-art">${shelly(150, 'wink', 'bob')}</div>
       <div class="onb-bubble">${L('Chào bạn! Mình là <b>Shelly</b>, chú rùa vàng giữ chữ tín. Mình nhớ giúp bạn ai nợ ai, nhắc hạn trả và tính cách trả nợ đỡ tốn lãi nhất – không phán xét gì đâu. 💛', 'Hi! I\'m <b>Shelly</b>, a golden turtle who never forgets. I remember who owes whom, remind you of due dates and work out the cheapest way to repay – no judgement. 💛')}</div>
-      <div class="field"><label>${L('Mình nên gọi bạn là gì? (không bắt buộc)', 'What should I call you? (optional)')}</label><input class="inp big-inp" id="onbName" placeholder="${L('Tên của bạn', 'Your name')}" maxlength="30"></div>
+      <div class="field"><label>${L('Mình nên gọi bạn là gì? (không bắt buộc)', 'What should I call you? (optional)')}</label><input class="inp big-inp" id="onbName" placeholder="${L('Tên của bạn', 'Your name')}" maxlength="30" value="${esc(S.user.name || '')}"></div>
+      ${isLive() ? `<div class="field"><label>${L('Số điện thoại (không bắt buộc)', 'Phone number (optional)')}</label><input class="inp" id="onbPhone" inputmode="tel" placeholder="09xx xxx xxx"><span class="tiny muted">${L('Giúp bạn bè nhận ra bạn trong nhóm. Không dùng để đăng nhập.', 'Helps friends recognise you in groups. Not used to sign in.')}</span></div>` : ''}
       <button class="btn btn-gold btn-block" data-act="onbDone">${L('Bắt đầu', 'Let\'s go')}</button>
       <button class="link center mt8" data-act="onbSkip">${L('Bỏ qua', 'Skip')}</button>
-      <p class="tiny muted center">${L('Dữ liệu chỉ lưu trên máy của bạn. Bản mẫu có sẵn dữ liệu ví dụ.', 'Data stays on your device. The prototype comes with sample data.')}</p>
+      <p class="tiny muted center">${isLive() ? L('Dữ liệu được lưu an toàn trong tài khoản Goldshell của bạn.', 'Your data is saved securely in your Goldshell account.') : L('Dữ liệu chỉ lưu trên máy của bạn. Bản mẫu có sẵn dữ liệu ví dụ.', 'Data stays on your device. The prototype comes with sample data.')}</p>
     </div>`;
 }
 
@@ -286,11 +296,11 @@ function renderOnboarding() {
 function recordSheet(id) {
   const r = findInf(id); if (!r) return;
   const st = recStatus(r);
-  const stLabel = { confirmed: L('Đã xác nhận', 'Confirmed'), pending: L('Chờ xác nhận', 'Pending'), overdue: L('Quá hạn', 'Overdue'), paid: r.dir === 'in' ? L('Đã nhận', 'Received') : L('Đã trả', 'Paid') }[st];
+  const stLabel = { confirmed: L('Đã xác nhận', 'Confirmed'), pending: L('Chờ xác nhận', 'Pending'), disputed: L('Bị báo chưa đúng', 'Disputed'), overdue: L('Quá hạn', 'Overdue'), paid: r.dir === 'in' ? L('Đã nhận', 'Received') : L('Đã trả', 'Paid') }[st];
   const acts = [];
   if (st !== 'paid' && r.dir === 'in') { acts.push(`<button class="btn btn-gold btn-block" data-act="markReceived" data-id="${r.id}">${I.check} ${L('Đã nhận tiền', 'Mark as received')}</button>`); acts.push(`<button class="btn btn-ghost btn-block mt8" data-act="remind" data-id="${r.id}">${I.bell} ${L(`Nhắc nhẹ ${r.person}`, `Nudge ${r.person}`)}</button>`); }
   if (st !== 'paid' && r.dir === 'out') acts.push(`<button class="btn btn-gold btn-block" data-act="quickPay" data-kind="informal" data-id="${r.id}">${I.bolt} ${L('Trả ngay', 'Pay now')}</button>`);
-  if (r.status === 'pending') acts.push(`<button class="btn btn-ghost btn-block mt8" data-act="shareConfirm" data-id="${r.id}">${I.link} ${L('Gửi link xác nhận', 'Send confirmation link')}</button>`);
+  if (r.status === 'pending' || r.status === 'disputed') acts.push(`<button class="btn btn-ghost btn-block mt8" data-act="shareConfirm" data-id="${r.id}">${I.link} ${L('Gửi link xác nhận', 'Send confirmation link')}</button>`);
   openSheet(`<div class="rec-head">${avatar(r.person, 52)}<div><span class="pill ${r.dir === 'in' ? 'green' : 'coral'}">${r.dir === 'in' ? L('Người khác nợ bạn', 'Owes you') : L('Bạn nợ', 'You owe')}</span><h2>${esc(r.person)}</h2></div></div>
     <div class="ccard-amt">${vnd(r.amount)}</div>
     <div class="kv"><div><span>${L('Nội dung', 'For')}</span><b>${esc(tx(r.desc))}</b></div><div><span>${r.dir === 'in' ? L('Ngày nhận', 'Expected') : L('Ngày cần trả', 'Due date')}</span><b>${r.due ? fmtDate(r.due, true) : L('Không hẹn', 'No date')}</b></div><div><span>${L('Trạng thái', 'Status')}</span><b>${stLabel}${r.paidAt ? ' · ' + fmtDate(r.paidAt) : ''}</b></div><div><span>${L('Ghi ngày', 'Recorded')}</span><b>${fmtDate(r.created, true)}</b></div></div>
@@ -354,7 +364,7 @@ function addLoanSheet() {
   openSheet(`<h2 class="sheet-title">${L('Thêm khoản vay', 'Add a loan')}</h2>
     <div class="pick-list">
       <button class="pick" data-act="starterOpen" data-s="loan"><span class="set-ico">${I.chat}</span><span class="row-main"><b>${L('Kể cho Shelly', 'Tell Shelly')}</b><span class="tiny muted">${L('“Vay Home Credit 20 triệu, mỗi tháng 2 triệu…”', '“Home Credit 20M, 2M a month…”')}</span></span>${I.right}</button>
-      <button class="pick" data-act="pickFileChat"><span class="set-ico">${I.doc}</span><span class="row-main"><b>${L('Tải hợp đồng / sao kê', 'Upload contract / statement')}</b><span class="tiny muted">${L('Shelly đọc giúp bạn', 'Shelly reads it for you')} · ${L('mô phỏng', 'simulated')}</span></span>${I.right}</button>
+      <button class="pick" data-act="pickFileChat"><span class="set-ico">${I.doc}</span><span class="row-main"><b>${L('Tải hợp đồng / sao kê', 'Upload contract / statement')}</b><span class="tiny muted">${L('Shelly đọc giúp bạn', 'Shelly reads it for you')} · ${isLive() ? 'AI' : L('mô phỏng', 'simulated')}</span></span>${I.right}</button>
       <button class="pick" data-act="manualLoan"><span class="set-ico">${I.edit}</span><span class="row-main"><b>${L('Nhập tay', 'Enter manually')}</b></span>${I.right}</button>
     </div>`);
 }
@@ -367,5 +377,5 @@ function remindSheet(id) {
     <div class="reminder-card">${shelly(48, 'wink')}<p id="remindText">${esc(m)}</p></div>
     <p class="tiny muted">${L('Tin nhắn riêng, chỉ gửi cho người này. Không bao giờ đăng công khai.', 'A private message to this person only. Never posted publicly.')}</p>
     <button class="btn btn-gold btn-block mt12" data-act="copyRemind">${L('Sao chép tin nhắn', 'Copy message')}</button>
-    <button class="btn btn-ghost btn-block mt8" data-act="shareConfirm" data-id="${r.id}">${I.link} ${L('Gửi kèm link xác nhận', 'Send with a confirmation link')} ${simTag()}</button>`);
+    <button class="btn btn-ghost btn-block mt8" data-act="shareConfirm" data-id="${r.id}">${I.link} ${L('Gửi kèm link xác nhận', 'Send with a confirmation link')} ${isLive() ? '' : simTag()}</button>`);
 }

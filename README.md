@@ -1,18 +1,36 @@
-# Goldshell – AI Financial Companion (prototype)
+# Goldshell – AI financial companion
 
-**Run:** double-click `index.html` (Chrome, Safari or Edge). No installation needed. Data is saved in the browser (localStorage). *Profile → Restore sample data* resets the demo.
+Bilingual (Vietnamese/English) web app for tracking everyday debts, loans and group expenses, with a repayment planner. Sign in with Zalo; data syncs through Supabase.
+
+- **Set up and deploy:** [docs/SETUP.md](docs/SETUP.md)
+- **Product spec and roadmap:** [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)
+
+## Two modes
+
+- **Signed in** (when `js/config.js` is filled in): Zalo sign-in, cloud sync, real groups and invite links, debt confirmation links, VietQR payment codes, push reminders, Gemini fallback for Shelly and document reading.
+- **Demo** ("Try it with sample data", or when `js/config.js` is empty): the original prototype. Data stays in the browser and integrations are simulated and labelled.
 
 ## Demo script (6 journeys)
 1. **Everyday debt:** Home → tap the Shelly box → type `Hôm nay mua cafe cho Linh 60k, cuối tháng Linh trả` → Confirm → *View money coming in*.
-2. **Bank loan:** In chat type `T vay Home Credit 20 triệu, mỗi tháng trả 2 triệu vào ngày 15` → answer the rate question (or "Không nhớ" + "12 tháng") → Confirm → *Open wallet*. Or use 📎 to upload any image and pick "Loan contract" (simulated extraction).
-3. **Optimisation:** Chip *Tư vấn trả nợ* → answer 5 questions → *Open plan* → *Why?* (6 strategies compared) → *Stress test* → drag sliders → *Use this shock in my plan*.
-4. **Group settlement:** Groups → Hội cà phê văn phòng → confirm Linh's expense → **+** add `Lẩu nướng 640k` → *Simulate: members confirm* → *Settle up* (netting).
-5. **Quick Pay:** Notifications → *Pay now* on a loan reminder → bank app (simulated) → approve → *Update Goldshell*.
-6. **Partner campaign:** Home banner → SaoMai Bank → review terms & risks → *I'm interested* → 3-step form.
-
-## What is real vs simulated
-- **Real:** repayment maths (6 strategies, resilience-constrained choice), stress test, natural-language parsing (rule-based), netting, bilingual UI, local persistence.
-- **Simulated (clearly labelled in-app):** AI image/contract reading, bank apps & VietQR, transaction verification, friend web-link confirmation, SMS, partner submissions, ads. Partners are fictional.
+2. **Bank loan:** In chat type `T vay Home Credit 20 triệu, mỗi tháng trả 2 triệu vào ngày 15` → answer the rate question (or "Không nhớ" + "12 tháng") → Confirm → *Open wallet*.
+3. **Optimisation:** Chip *Tư vấn trả nợ* → answer 5 questions → *Open plan* → *Why?* → *Stress test* → drag sliders → *Use this shock in my plan*.
+4. **Group settlement:** Groups → Hội cà phê văn phòng → confirm Linh's expense → **+** add `Lẩu nướng 640k` → *Settle up* (netting).
+5. **Quick Pay:** Notifications → *Pay now* on a loan reminder.
+6. **Partner campaign (demo only):** Home banner → SaoMai Bank → *I'm interested*.
 
 ## Files
-`js/engine.js` financial engine · `js/nlp.js` language parser · `js/chat.js` Shelly conversation · `js/data.js` data model & sample data · `js/ui-*.js` screens · `js/main.js` controller · `css/styles.css` styles.
+| Path | What |
+|---|---|
+| `js/engine.js` | Financial engine (6 strategies, stress test) |
+| `js/nlp.js` | Rule-based Vietnamese/English parser |
+| `js/chat.js` | Shelly conversation, AI fallback, document reading |
+| `js/data.js` | Data model, sample data, selectors, netting |
+| `js/cloud.js` | Supabase: Zalo sign-in, load/sync, realtime, links, push, AI calls |
+| `js/ui-*.js` | Screens (`ui-account.js` = signed-in features) |
+| `js/vietqr.js`, `js/banks.js` | VietQR payload + NAPAS bank list |
+| `js/main.js` | Controller and boot |
+| `confirm.html` | Public page behind debt confirmation links |
+| `sw.js`, `manifest.webmanifest` | Offline app shell and push notifications |
+| `supabase/migrations` | Database schema and row-level security |
+| `supabase/functions` | Edge Functions: `zalo-auth`, `confirm`, `shelly-ai`, `send-reminders`, `delete-account` |
+| `tests/` | `npm test` (offline) |

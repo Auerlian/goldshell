@@ -33,7 +33,7 @@ function groupsTab() {
       ${shelly(54, 'wink')}<div class="row-main"><b>${L('Mời bạn bè – không cần cài app', 'Invite friends – no app needed')}</b><span class="row-meta">${L('Bạn bè xác nhận khoản nợ qua đường link web.', 'Friends confirm debts through a simple web link.')}</span></div>
       <button class="btn btn-sm btn-dark" data-act="inviteLink">${I.link}</button>
     </section>
-    <div class="ad-slot mt16"><span class="tag-ad">${L('Quảng cáo · mô phỏng', 'Ad · simulated')}</span>${L('Vị trí quảng cáo nhẹ (VD: AdMob). Không hiển thị trong màn hình tư vấn tài chính.', 'Light ad slot (e.g. AdMob). Never shown on financial guidance screens.')}</div>
+    ${isLive() ? '' : `<div class="ad-slot mt16"><span class="tag-ad">${L('Quảng cáo · mô phỏng', 'Ad · simulated')}</span>${L('Vị trí quảng cáo nhẹ (VD: AdMob). Không hiển thị trong màn hình tư vấn tài chính.', 'Light ad slot (e.g. AdMob). Never shown on financial guidance screens.')}</div>`}
   </div>`;
 }
 
@@ -75,10 +75,19 @@ function groupMsg(g, m) {
     ${myShare && e.payer !== 'me' ? `<div class="ex-mine">${L('Phần của bạn', 'Your share')}: <b>${vnd(myShare)}</b></div>` : ''}
     <div class="ex-shares">${sharesList}</div>
     ${needMe ? `<div class="cc-btns"><button class="btn btn-sm btn-gold" data-act="expConfirm" data-gid="${g.id}" data-mid="${m.id}">${I.check} ${L('Xác nhận', 'Confirm')}</button><button class="btn btn-sm btn-ghost" data-act="expDispute" data-gid="${g.id}" data-mid="${m.id}">${L('Không đúng', 'Not right')}</button></div>` : ''}
-    ${!needMe && waiting.length ? `<button class="sim-btn" data-act="simConfirm" data-gid="${g.id}" data-mid="${m.id}">${I.users} ${L(`Mô phỏng: ${waiting.map(id => memberName(g, id)).join(', ')} xác nhận`, `Simulate: ${waiting.map(id => memberName(g, id)).join(', ')} confirm${waiting.length === 1 ? 's' : ''}`)}</button>` : ''}
+    ${isLive() ? liveWaiting(g, m, waiting) : ''}
+    ${!isLive() && !needMe && waiting.length ? `<button class="sim-btn" data-act="simConfirm" data-gid="${g.id}" data-mid="${m.id}">${I.users} ${L(`Mô phỏng: ${waiting.map(id => memberName(g, id)).join(', ')} xác nhận`, `Simulate: ${waiting.map(id => memberName(g, id)).join(', ')} confirm${waiting.length === 1 ? 's' : ''}`)}</button>` : ''}
   </div></div>`;
 }
 
+/** Signed-in: who still has to confirm; the author can confirm for people not on Goldshell yet. */
+function liveWaiting(g, m, waiting) {
+  if (!waiting.length) return '';
+  const ph = waiting.filter(id => g.members.find(x => x.id === id)?.placeholder);
+  const names = waiting.map(id => memberName(g, id)).join(', ');
+  return `<div class="tiny muted mt8">${L(`Chờ ${esc(names)} xác nhận`, `Waiting for ${esc(names)}`)}</div>`
+    + (m.from === 'me' && ph.length ? `<button class="sim-btn" data-act="simConfirm" data-gid="${g.id}" data-mid="${m.id}">${I.check} ${L(`Xác nhận thay ${ph.map(id => esc(memberName(g, id))).join(', ')} (chưa dùng Goldshell)`, `Confirm for ${ph.map(id => esc(memberName(g, id))).join(', ')} (not on Goldshell)`)}</button>` : '');
+}
 /* ---------- add expense flow (bottom sheet, one step at a time) ---------- */
 function startExpense(gid, preset = {}) {
   const g = findGroup(gid);
@@ -144,7 +153,7 @@ function openSettle(gid) {
   const rows = tr.map(t => {
     const mine = t.from === 'me', toMe = t.to === 'me';
     return `<div class="settle-row"><span class="sr-who">${avatar(memberName(g, t.from), 30)}${I.right}${avatar(memberName(g, t.to), 30)}</span><span class="row-main"><b>${esc(memberName(g, t.from))} → ${esc(memberName(g, t.to))}</b><span class="row-meta">${vnd(t.amount)}</span></span>
-      ${mine ? `<button class="btn btn-sm btn-dark" data-act="quickPay" data-kind="group" data-gid="${g.id}" data-to="${t.to}" data-amount="${t.amount}">${L('Trả', 'Pay')}</button>` : toMe ? `<button class="btn btn-sm btn-ghost" data-act="markSettled" data-gid="${g.id}" data-from="${t.from}" data-to="${t.to}" data-amount="${t.amount}">${L('Đã nhận', 'Received')}</button>` : `<button class="sim-btn sm" data-act="markSettled" data-gid="${g.id}" data-from="${t.from}" data-to="${t.to}" data-amount="${t.amount}" data-sim="1">${L('Mô phỏng đã trả', 'Simulate paid')}</button>`}</div>`;
+      ${mine ? `<button class="btn btn-sm btn-dark" data-act="quickPay" data-kind="group" data-gid="${g.id}" data-to="${t.to}" data-amount="${t.amount}">${L('Trả', 'Pay')}</button>` : toMe ? `<button class="btn btn-sm btn-ghost" data-act="markSettled" data-gid="${g.id}" data-from="${t.from}" data-to="${t.to}" data-amount="${t.amount}">${L('Đã nhận', 'Received')}</button>` : isLive() ? '' : `<button class="sim-btn sm" data-act="markSettled" data-gid="${g.id}" data-from="${t.from}" data-to="${t.to}" data-amount="${t.amount}" data-sim="1">${L('Mô phỏng đã trả', 'Simulate paid')}</button>`}</div>`;
   }).join('');
   openSheet(`<h2 class="sheet-title">${L('Quyết toán nhóm', 'Settle up')}</h2>
     <p class="muted">${esc(g.name)} · ${L('Ngày quyết toán', 'Settlement day')}: ${fmtDate(settleDate(g), true)}</p>
@@ -158,7 +167,7 @@ function recordSettlement(gid, from, to, amount, sim) {
   const g = findGroup(gid);
   const s = { from, to, amount: +amount, ts: Date.now(), sim: !!sim };
   g.settlements.push(s);
-  g.messages.push({ id: uid('msg'), type: 'settle', from, ts: Date.now(), s });
+  g.messages.push({ id: uid('msg'), type: 'settle', from: 'me', ts: Date.now(), s });   // authored by whoever records it
   if (from === 'me' || to === 'me') S.payments.push({ id: uid('pay'), kind: from === 'me' ? 'paid' : 'received', refId: gid, name: `${memberName(g, from === 'me' ? to : from)} · ${g.name}`, amount: +amount, date: todayISO(), onTime: true, method: from === 'me' ? 'quickpay' : 'manual' });
 }
 

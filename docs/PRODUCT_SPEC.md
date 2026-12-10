@@ -74,7 +74,7 @@ Users sign in with a Vietnamese phone number, their data lives in the cloud and 
 
 | Layer | Recommendation | Why |
 |---|---|---|
-| Front end | Keep the existing vanilla JS UI, add a build step (Vite) and split `S` state into an API-backed store. Migrate to a framework only if the team wants one. | Reuses the 3,400 lines that already work. |
+| Front end | Keep the existing vanilla JS UI as plain scripts with no build step (decided during Phase 1: Cloudflare Pages serves the repo as-is; libraries are vendored in `vendor/`). The in-memory `S` state stays; `js/cloud.js` syncs it to Supabase. Add a bundler later only if the code grows past what plain scripts handle well. | Reuses the 3,400 lines that already work, no toolchain to maintain. |
 | Engine | Keep `engine.js` and `nlp.js` as shared, unit-tested modules usable on client and server. | Deterministic maths is the product's core claim. |
 | Backend + DB | **Supabase** (managed Postgres, auth with phone OTP, row-level security, realtime, storage, scheduled functions). | Relational data (groups, members, expenses, settlements) fits Postgres; realtime covers the group feed; phone auth is built in. |
 | Alternative | Firebase (Auth phone sign-in + Firestore). Simplest phone OTP setup, but group netting and reporting are awkward in a document DB. | |

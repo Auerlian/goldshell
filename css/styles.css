@@ -544,3 +544,19 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(217, 96, 74, .25); } }
 @keyframes fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(820px) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- signed-in additions ---------- */
+.btn-zalo { background: #0068FF; color: #fff; }
+.btn-zalo:active { filter: brightness(.92); }
+.zalo-mark { display: inline-block; background: #fff; color: #0068FF; border-radius: 6px; padding: 1px 6px; font-size: 12px; margin-right: 6px; }
+.center-seg { margin: 4px auto 0; width: max-content; }
+.onb-in a { color: inherit; }
+
+/* public confirmation page */
+body.confirm-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #FFF9EC; }
+.cf-card { width: 100%; max-width: 420px; background: #fff; border-radius: 24px; padding: 24px; box-shadow: 0 10px 30px rgba(28, 27, 24, .08); text-align: center; }
+.cf-card h1 { font-size: 22px; margin: 0 0 8px; }
+.cf-brand { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; margin-bottom: 12px; }
+.cf-brand img { border-radius: 10px; }
+.cf-amt { font-size: 34px; font-weight: 800; margin: 8px 0; }
+.cf-card .row-btns { justify-content: center; }

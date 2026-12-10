@@ -13,6 +13,7 @@ function navHTML() {
 }
 
 function render() {
+  if (!S) return renderSignIn();
   document.documentElement.lang = S.lang;
   if (!S.onboarded) return renderOnboarding();
   const onb = $('#onb'); if (onb.classList.contains('open')) { onb.classList.remove('open'); onb.innerHTML = ''; }
@@ -67,7 +68,7 @@ const A = {
   voice: () => startVoice(t => { handleUser(t); }),
   voiceHome: () => { openChat(); startVoice(t => handleUser(t)); },
   docType: d => docType(d.d),
-  receiptOne: () => { pushMsg({ from: 'me', kind: 'text', text: L('Một người nợ tôi', 'One person owes me') }); think(() => startInformal({ dir: 'in', amount: 480000, desc: P('Lẩu (hoá đơn)', 'Hotpot (receipt)'), source: 'upload' })); },
+  receiptOne: d => { pushMsg({ from: 'me', kind: 'text', text: L('Một người nợ tôi', 'One person owes me') }); const desc = d.desc || L('Lẩu (hoá đơn)', 'Hotpot (receipt)'); think(() => startInformal({ dir: 'in', amount: +d.amount || 480000, desc: P(desc, desc), source: 'upload' })); },
   confirmDraft: d => confirmDraft(d.id),
   cancelDraft: d => cancelDraft(d.id),
   editDraft: d => {
@@ -82,7 +83,7 @@ const A = {
     save(); closeSheet(); refreshChat(); toast(L('Đã cập nhật – bấm Xác nhận để lưu', 'Updated – tap Confirm to save'));
   },
   undo: () => doUndo(true),
-  chatMenu: () => openSheet(`<h2 class="sheet-title">Shelly</h2><p class="muted">${L('Shelly trong bản mẫu dùng luật xử lý ngôn ngữ (mô phỏng AI). Mọi con số tài chính được tính bằng công cụ toán học minh bạch, không do AI đoán.', 'In this prototype Shelly uses rule-based language processing (simulated AI). All financial numbers come from a transparent maths engine, never guessed by AI.')}</p>
+  chatMenu: () => openSheet(`<h2 class="sheet-title">Shelly</h2><p class="muted">${isLive() ? L('Shelly hiểu tin nhắn bằng bộ luật tiếng Việt. Khi luật không hiểu, tin nhắn (đã ẩn tên bạn bè và số điện thoại) được gửi tới Google Gemini để đọc. Mọi con số tài chính được tính bằng công cụ toán học minh bạch, không do AI đoán.', 'Shelly understands messages with Vietnamese language rules. When the rules can\'t parse one, the message (with friends\' names and phone numbers hidden) is sent to Google Gemini. All financial numbers come from a transparent maths engine, never guessed by AI.') : L('Shelly trong bản mẫu dùng luật xử lý ngôn ngữ (mô phỏng AI). Mọi con số tài chính được tính bằng công cụ toán học minh bạch, không do AI đoán.', 'In this prototype Shelly uses rule-based language processing (simulated AI). All financial numbers come from a transparent maths engine, never guessed by AI.')}</p>
     <button class="btn btn-ghost btn-block mt12" data-act="clearChat">${I.trash} ${L('Xoá lịch sử trò chuyện', 'Clear chat history')}</button>`),
   clearChat: () => { S.chat = []; UI.ctx = null; save(); closeSheet(); greet(); },
 
@@ -109,7 +110,7 @@ const A = {
   },
   remind: d => remindSheet(d.id),
   copyRemind: () => { copyText($('#remindText')?.textContent || ''); },
-  shareConfirm: d => inviteSheet(null, d.id),
+  shareConfirm: d => isLive() ? confirmLinkSheet(d.id) : inviteSheet(null, d.id),
   simFriendConfirm: d => { const r = findInf(d.id); if (r && r.status === 'pending') r.status = 'confirmed'; closeSheet(); afterChange(); toast(L(`${r.person} đã xác nhận (mô phỏng) ✓`, `${r.person} confirmed (simulated) ✓`)); },
   copyLink: d => copyText(d.url),
 
@@ -127,15 +128,26 @@ const A = {
     const g = findGroup(d.gid), n = $('#memName').value.trim(), ph = $('#memPhone').value.trim();
     if (!n) return toast(L('Nhập tên', 'Enter a name'));
     g.members.push({ id: uid('m'), name: n, phone: ph, invited: true });
+    if (isLive()) {
+      // phone numbers stay out of the shared group feed
+      g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Đã thêm ${n}`, `Added ${n}`) });
+      afterChange(); groupInfo(g.id); toast(L(`Đã thêm ${n}. Gửi link mời để bạn ấy vào nhóm.`, `Added ${n}. Send the invite link so they can join.`));
+      return;
+    }
     g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Đã mời ${n}${ph ? ' (' + ph + ')' : ''}`, `Invited ${n}${ph ? ' (' + ph + ')' : ''}`) });
     afterChange(); groupInfo(g.id); toast(L(`Đã gửi lời mời tới ${n} (mô phỏng SMS)`, `Invite sent to ${n} (simulated SMS)`));
   },
-  inviteLink: d => inviteSheet(d.gid || null, null),
+  inviteLink: d => { if (!isLive()) return inviteSheet(d.gid || null, null); if (d.gid) return groupInviteSheet(d.gid); shareOrCopy(GS_CONFIG.SITE_URL || location.origin, L('Mình dùng Goldshell để ghi nợ và chia tiền nhóm, thử nhé:', 'I use Goldshell to track debts and split costs, try it:')); },
   settle: d => openSettle(d.id),
   markSettled: d => { recordSettlement(d.gid, d.from, d.to, +d.amount, !!d.sim); afterChange(); openSettle(d.gid); },
   expConfirm: d => { const m = findGroup(d.gid).messages.find(x => x.id === d.mid); m.expense.confirmations.me = 'confirmed'; afterChange(); toast(L('Đã xác nhận ✓', 'Confirmed ✓')); },
   expDispute: d => { const g = findGroup(d.gid), m = g.messages.find(x => x.id === d.mid); m.expense.confirmations.me = 'disputed'; g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Bạn báo “${tx(m.expense.desc)}” chưa đúng – khoản này được tách khỏi số dư nhóm cho tới khi thống nhất.`, `You flagged “${tx(m.expense.desc)}” – it's kept out of group balances until agreed.`) }); afterChange(); toast(L('Đã báo chưa đúng', 'Flagged as not right')); },
-  simConfirm: d => { const g = findGroup(d.gid), m = g.messages.find(x => x.id === d.mid); Object.keys(m.expense.confirmations).forEach(k => { if (m.expense.confirmations[k] === 'pending') m.expense.confirmations[k] = 'confirmed'; }); afterChange(); toast(L('Mô phỏng: các thành viên đã xác nhận ✓', 'Simulated: members confirmed ✓')); },
+  simConfirm: d => {
+    const g = findGroup(d.gid), m = g.messages.find(x => x.id === d.mid);
+    const ph = id => g.members.find(x => x.id === id)?.placeholder;
+    Object.keys(m.expense.confirmations).forEach(k => { if (m.expense.confirmations[k] === 'pending' && (!isLive() || ph(k))) m.expense.confirmations[k] = 'confirmed'; });
+    afterChange(); toast(isLive() ? L('Đã xác nhận thay cho người chưa dùng Goldshell ✓', 'Confirmed on behalf of people not on Goldshell ✓') : L('Mô phỏng: các thành viên đã xác nhận ✓', 'Simulated: members confirmed ✓'));
+  },
   expNext: d => {
     const f = UI.flow; if (!f) return;
     if (f.step === 'what' && d.to === 'payer') {
@@ -154,7 +166,7 @@ const A = {
   expMode: d => { UI.flow.d.mode = d.m; renderExpense(); },
   expWho: d => { const w = UI.flow.d.who; const i = w.indexOf(d.id); i >= 0 ? w.splice(i, 1) : w.push(d.id); renderExpense(); },
   expSave: () => saveExpense(),
-  expReceipt: () => { UI.flow.d.desc = L('Lẩu (hoá đơn)', 'Hotpot (receipt)'); UI.flow.d.total = 480000; UI.flow.step = 'payer'; renderExpense(); toast(L('Mô phỏng: đã đọc hoá đơn 480.000 ₫', 'Simulated: receipt read, ₫480,000')); },
+  expReceipt: () => { if (isLive()) { UI.receiptTarget = 'expense'; return $('#fileInput').click(); } UI.flow.d.desc = L('Lẩu (hoá đơn)', 'Hotpot (receipt)'); UI.flow.d.total = 480000; UI.flow.step = 'payer'; renderExpense(); toast(L('Mô phỏng: đã đọc hoá đơn 480.000 ₫', 'Simulated: receipt read, ₫480,000')); },
   groupSend: d => { const i = $('#groupInput'); const v = i?.value.trim(); if (!v) return; const g = findGroup(d.gid); g.messages.push({ id: uid('msg'), type: 'text', from: 'me', text: v, ts: Date.now() }); save(); render(); scrollGroup(); setTimeout(() => $('#groupInput')?.focus(), 40); },
 
   /* payments */
@@ -214,19 +226,27 @@ const A = {
 
   /* profile */
   editProfile: () => profileSheet(),
-  saveProfile: () => { S.user.name = $('#pfName').value.trim(); S.user.age = $('#pfAge').value.replace(/\D/g, '').slice(0, 3); syncMeName(); closeSheet(); afterChange(); },
-  setLang: d => { S.lang = d.l; save(); closeSheet(); render(); },
+  saveProfile: () => { S.user.name = $('#pfName').value.trim(); S.user.age = $('#pfAge').value.replace(/\D/g, '').slice(0, 3); syncMeName(); closeSheet(); afterChange(); if (isLive()) Cloud.saveProfile({ display_name: S.user.name }).catch(() => { }); },
+  setLang: d => { S.lang = d.l; try { localStorage.setItem('gs.lang', d.l); } catch (e) { } save(); closeSheet(); render(); },
   linkedAccounts: () => openSheet(`<h2 class="sheet-title">${L('Tài khoản liên kết', 'Connected accounts')}</h2>${shelly(80, 'think')}<p class="muted">${L('Trong bản chính thức, bạn có thể liên kết ngân hàng (qua Open API được cấp phép) để Goldshell tự cập nhật khoản vay và giao dịch. Bản mẫu chưa kết nối ngân hàng thật.', 'In the full product you could connect banks (via licensed Open APIs) so Goldshell updates loans and transactions automatically. This prototype has no real bank connections.')}</p>${simTag(L('Tích hợp tương lai', 'Future integration'))}`),
   privacySheet: () => privacySheet(),
   aboutSheet: () => aboutSheet(),
   exportData: () => { const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'goldshell-data.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); toast(L('Đã xuất dữ liệu', 'Data exported')); },
   resetDemo: () => confirmSheet(L('Khôi phục dữ liệu mẫu?', 'Restore sample data?'), L('Dữ liệu hiện tại sẽ được thay bằng dữ liệu ví dụ.', 'Your current data will be replaced with sample data.'), () => { const lang = S.lang, name = S.user.name; S = seedState(lang, name); S.onboarded = true; UI.stack = []; UI.scenario = null; UI.priority = null; UI.ctx = null; save(); go('home'); toast(L('Đã khôi phục', 'Restored')); }),
-  deleteData: () => confirmSheet(L('Xoá toàn bộ dữ liệu?', 'Delete all your data?'), L('Mọi bản ghi, khoản vay, nhóm và lịch sử sẽ bị xoá vĩnh viễn khỏi máy này. Không thể hoàn tác.', 'All records, loans, groups and history will be permanently removed from this device. This can\'t be undone.'), () => { const lang = S.lang; S = seedState(lang, ''); Object.assign(S, { loans: [], informal: [], payments: [], groups: [], events: [], chat: [], unlocked: [], finance: null, onboarded: true }); UI.stack = []; UI.scenario = null; save(); go('home'); toast(L('Đã xoá dữ liệu', 'Data deleted')); }, true),
+  deleteData: () => confirmSheet(L('Xoá toàn bộ dữ liệu?', 'Delete all your data?'), isLive()
+    ? L('Mọi bản ghi, khoản vay và lịch sử sẽ bị xoá vĩnh viễn khỏi tài khoản. Nhóm chung vẫn được giữ cho các thành viên khác. Không thể hoàn tác.', 'All records, loans and history will be permanently removed from your account. Shared groups stay for the other members. This can\'t be undone.')
+    : L('Mọi bản ghi, khoản vay, nhóm và lịch sử sẽ bị xoá vĩnh viễn khỏi máy này. Không thể hoàn tác.', 'All records, loans, groups and history will be permanently removed from this device. This can\'t be undone.'), () => { const lang = S.lang, keep = isLive() ? { profile: S.profile, groups: S.groups, user: S.user } : {}; S = seedState(lang, ''); Object.assign(S, { loans: [], informal: [], payments: [], groups: [], events: [], chat: [], unlocked: [], finance: null, onboarded: true, payees: {} }, keep); UI.stack = []; UI.scenario = null; save(); go('home'); toast(L('Đã xoá dữ liệu', 'Data deleted')); }, true),
 
   /* onboarding */
   onbLang: d => { S.lang = d.l; UI.onb = 2; save(); render(); setTimeout(() => $('#onbName')?.focus(), 200); },
-  onbDone: () => { S.user.name = ($('#onbName')?.value || '').trim(); syncMeName(); S.onboarded = true; save(); render(); toast(L('Chào mừng tới Goldshell 🐢', 'Welcome to Goldshell 🐢')); },
-  onbSkip: () => { S.onboarded = true; save(); render(); }
+  onbDone: () => {
+    const raw = ($('#onbPhone')?.value || '').trim(), ph = raw ? normPhone(raw) : '';
+    if (raw && !ph) return toast(L('Số điện thoại Việt Nam chưa đúng', 'That isn\'t a valid Vietnamese mobile number'));
+    S.user.name = ($('#onbName')?.value || '').trim(); syncMeName(); S.onboarded = true; save(); render();
+    toast(L('Chào mừng tới Goldshell 🐢', 'Welcome to Goldshell 🐢'));
+    if (isLive()) { Cloud.saveProfile({ display_name: S.user.name, ...(ph ? { phone: ph } : {}) }).catch(() => { }); afterBoot(); }
+  },
+  onbSkip: () => { S.onboarded = true; save(); render(); if (isLive()) afterBoot(); }
 };
 
 function syncMeName() { S.groups.forEach(g => { const me = g.members.find(m => m.id === 'me'); if (me) me.name = S.user.name || L('Bạn', 'You'); }); }
@@ -240,6 +260,7 @@ function confirmSheet(title, body, onYes, danger) {
   openSheet(`<h2 class="sheet-title">${title}</h2><p class="muted">${body}</p><div class="row-btns mt16"><button class="btn btn-ghost" data-act="closeSheet">${L('Huỷ', 'Cancel')}</button><button class="btn ${danger ? 'btn-danger' : 'btn-dark'}" data-act="confirmYes">${L('Đồng ý', 'Confirm')}</button></div>`);
 }
 A.confirmYes = () => { const f = UI.confirmYes; UI.confirmYes = null; closeSheet(); if (f) f(); };
+Object.assign(A, ACCOUNT_ACTIONS);
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', e => {
@@ -280,6 +301,12 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.pref) { S.prefs[t.dataset.pref] = t.checked; save(); render(); }
   if (t.dataset.actChange === 'settleDay') { findGroup(t.dataset.gid).settleDay = +t.value; afterChange(); toast(L('Đã đổi ngày quyết toán', 'Settlement day updated')); }
+  if (t.dataset.push) {
+    const on = t.checked;
+    (on ? Cloud.enablePush() : Cloud.disablePush()).then(() => toast(on ? L('Đã bật thông báo đẩy', 'Push notifications on') : L('Đã tắt thông báo đẩy', 'Push notifications off')))
+      .catch(() => { t.checked = !on; toast(L('Không bật được thông báo trên máy này', 'Couldn\'t enable notifications on this device')); });
+  }
+  if (t.id === 'fileInput' && UI.receiptTarget === 'expense') { const f = t.files[0]; t.value = ''; UI.receiptTarget = null; if (f) scanExpenseReceipt(f); return; }
   if (t.id === 'fileInput' || t.id === 'camInput') { const f = t.files[0]; t.value = ''; if (f) { if (!UI.stack.some(s => s.screen === 'chat')) openChat(); handleUpload(f); } }
   if (t.id === 'photoInput') {
     const f = t.files[0]; t.value = ''; if (!f) return;
@@ -304,8 +331,26 @@ document.addEventListener('pointerdown', e => { const t = e.target.closest('[dat
 document.addEventListener('pointerout', e => { const t = e.target.closest('[data-tip]'); if (t && e.pointerType === 'mouse') t.closest('.chart')?.querySelector('.tip')?.classList.remove('show'); });
 
 /* ---------------- boot ---------------- */
-(function init() {
+/** Demo mode: the original prototype, all data in this browser, integrations simulated. */
+function startDemoMode() {
   S = loadState();
-  if (!S || S.v !== 1) { S = seedState('vi', ''); save(); }
+  if (!S || S.v !== 1) { S = seedState(preLang(), ''); save(); }
   render();
+}
+/** After sign-in and onboarding: pending group invite, import offer, deep-linked tab. */
+function afterBoot() {
+  const tab = sessionStorage.getItem('gs.tab'); sessionStorage.removeItem('gs.tab');
+  if (tab && TABS[tab]) go(tab);
+  const join = sessionStorage.getItem('gs.join');
+  if (join) { sessionStorage.removeItem('gs.join'); return joinFlow(join); }
+  if (Cloud.isNew && Cloud.demoData()) importSheet();
+}
+(async function init() {
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if (!Cloud.enabled) return startDemoMode();
+  const mode = await Cloud.boot();
+  if (mode === 'live') { render(); if (S.onboarded) afterBoot(); return; }
+  if (mode === 'error') { sessionStorage.setItem('gs.loginError', 'load_failed'); }
+  if (localStorage.getItem('gs.mode') === 'demo') return startDemoMode();
+  S = null; render();
 })();

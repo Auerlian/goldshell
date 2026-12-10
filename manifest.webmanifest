@@ -1,0 +1,14 @@
+{
+  "name": "Goldshell",
+  "short_name": "Goldshell",
+  "description": "Nợ nhỏ, nợ to. Shelly nhớ cho.",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFF9EC",
+  "theme_color": "#FFC400",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
