@@ -1,0 +1,311 @@
+'use strict';
+/* =========================================================
+   Goldshell – app controller: rendering, navigation, actions
+   ========================================================= */
+
+const TABS = { home: homeTab, notifs: notifsTab, wallet: walletTab, groups: groupsTab, profile: profileTab };
+const SCREENS = { chat: chatScreen, agg: aggScreen, loan: loanScreen, planner: plannerScreen, stress: stressScreen, group: groupScreen, campaign: campaignScreen };
+
+function navHTML() {
+  const unread = notifList().filter(n => !S.read[n.key]).length;
+  const items = [['home', I.home, L('Trang chủ', 'Home')], ['notifs', I.bell, L('Thông báo', 'Alerts')], ['wallet', I.wallet, L('Ví vay', 'Loans')], ['groups', I.users, L('Nhóm', 'Groups')], ['profile', I.user, L('Cá nhân', 'Profile')]];
+  return items.map(([k, ic, lb]) => `<button class="nav-btn ${UI.tab === k ? 'on' : ''}" data-act="go" data-tab="${k}" aria-label="${lb}" ${UI.tab === k ? 'aria-current="page"' : ''}><span class="nav-ic">${ic}${k === 'notifs' && unread ? `<i class="dot-badge sm">${unread > 9 ? '9+' : unread}</i>` : ''}</span><span>${lb}</span></button>`).join('');
+}
+
+function render() {
+  document.documentElement.lang = S.lang;
+  if (!S.onboarded) return renderOnboarding();
+  const onb = $('#onb'); if (onb.classList.contains('open')) { onb.classList.remove('open'); onb.innerHTML = ''; }
+  const main = $('#main'), st = main.scrollTop, same = main.dataset.tab === UI.tab;
+  main.innerHTML = TABS[UI.tab]();
+  main.dataset.tab = UI.tab;
+  if (same) main.scrollTop = st;
+  $('#nav').innerHTML = navHTML();
+  renderLayer();
+}
+function renderLayer() {
+  const layer = $('#layer'), top = UI.stack[UI.stack.length - 1];
+  if (!top) { layer.classList.remove('open', 'enter'); layer.innerHTML = ''; layer.dataset.key = ''; return; }
+  const key = top.screen + ':' + (top.params.id || '');
+  const same = layer.dataset.key === key;
+  if (top.screen === 'chat' && same) { refreshChat(); return; }
+  const scroller = () => layer.querySelector('.layer-body') || layer.querySelector('.g-msgs');
+  const prev = same && scroller() ? scroller().scrollTop : null;
+  layer.innerHTML = SCREENS[top.screen](top.params);
+  layer.dataset.key = key;
+  layer.classList.add('open');
+  if (top.fresh) { layer.classList.remove('enter'); void layer.offsetWidth; layer.classList.add('enter'); top.fresh = false; }
+  if (prev != null && scroller()) scroller().scrollTop = prev;
+  if (top.screen === 'chat') refreshChat();
+  if (top.screen === 'group' && !same) scrollGroup();
+}
+
+function afterChange() {
+  save();
+  const fresh = checkAchievements();
+  if (fresh.length) { save(); setTimeout(() => { toast(`🏅 ${L('Thành tích mới', 'New achievement')}: ${tx(fresh[0].name)}`); }, 900); }
+  render();
+}
+
+/* ---------------- actions ---------------- */
+const A = {
+  go: d => { closeSheet(); go(d.tab); },
+  push: d => { closeSheet(); push(d.screen, { id: d.id, why: d.why }); },
+  back: () => { if (UI.stack[UI.stack.length - 1]?.screen === 'stress') UI.stressDraft = null; back(); },
+  closeSheet: () => closeSheet(),
+  toastUndo: () => { const u = UI.toastUndo; $('#toast').classList.remove('show'); if (u) u(); },
+
+  /* chat */
+  openChat: () => openChat(),
+  starterOpen: d => { closeSheet(); openChat(); STARTERS[d.s]?.(); },
+  starter: d => STARTERS[d.s]?.(),
+  say: d => handleUser(d.text),
+  sendChat: () => { const i = $('#chatInput'); if (!i) return; const v = i.value; i.value = ''; handleUser(v); i.focus(); },
+  pickFile: () => $('#fileInput').click(),
+  pickCamera: () => $('#camInput').click(),
+  pickFileChat: () => { closeSheet(); openChat(); $('#fileInput').click(); },
+  voice: () => startVoice(t => { handleUser(t); }),
+  voiceHome: () => { openChat(); startVoice(t => handleUser(t)); },
+  docType: d => docType(d.d),
+  receiptOne: () => { pushMsg({ from: 'me', kind: 'text', text: L('Một người nợ tôi', 'One person owes me') }); think(() => startInformal({ dir: 'in', amount: 480000, desc: P('Lẩu (hoá đơn)', 'Hotpot (receipt)'), source: 'upload' })); },
+  confirmDraft: d => confirmDraft(d.id),
+  cancelDraft: d => cancelDraft(d.id),
+  editDraft: d => {
+    const m = S.chat.find(x => x.id === d.id); if (!m) return;
+    UI.flow = { type: 'draft', mid: m.id };
+    openSheet(m.data.type === 'informal' ? recordForm(m.data.draft, 'saveDraft', L('Sửa thông tin', 'Edit details')) : loanForm(m.data.draft, 'saveDraft', L('Sửa khoản vay', 'Edit loan')));
+  },
+  saveDraft: () => {
+    const m = S.chat.find(x => x.id === UI.flow?.mid); if (!m) return;
+    if (m.data.type === 'informal') { const r = readRecordForm(); if (!r) return; Object.assign(m.data.draft, r); }
+    else { const l = readLoanForm(); if (!l) return; Object.assign(m.data.draft, l, { monthlyDerived: false, endEstimated: !l.endDate && m.data.draft.endEstimated }); if (!l.endDate) m.data.draft.endDate = m.data.draft.endDate; }
+    save(); closeSheet(); refreshChat(); toast(L('Đã cập nhật – bấm Xác nhận để lưu', 'Updated – tap Confirm to save'));
+  },
+  undo: () => doUndo(true),
+  chatMenu: () => openSheet(`<h2 class="sheet-title">Shelly</h2><p class="muted">${L('Shelly trong bản mẫu dùng luật xử lý ngôn ngữ (mô phỏng AI). Mọi con số tài chính được tính bằng công cụ toán học minh bạch, không do AI đoán.', 'In this prototype Shelly uses rule-based language processing (simulated AI). All financial numbers come from a transparent maths engine, never guessed by AI.')}</p>
+    <button class="btn btn-ghost btn-block mt12" data-act="clearChat">${I.trash} ${L('Xoá lịch sử trò chuyện', 'Clear chat history')}</button>`),
+  clearChat: () => { S.chat = []; UI.ctx = null; save(); closeSheet(); greet(); },
+
+  /* aggregation & records */
+  openAgg: d => { closeSheet(); UI.aggTab = d.tab || 'in'; const top = UI.stack[UI.stack.length - 1]; if (top && top.screen === 'agg') { top.params.tab = UI.aggTab; render(); } else push('agg', { tab: UI.aggTab }); },
+  aggTab: d => { UI.aggTab = d.tab; UI.stack[UI.stack.length - 1].params.tab = d.tab; render(); $('#layer .layer-body').scrollTop = 0; },
+  inFilter: d => { UI.inFilter = d.f; render(); },
+  recordSheet: d => recordSheet(d.id),
+  newRecord: d => { UI.flow = { type: 'record', id: null }; openSheet(recordForm({ dir: d.dir }, 'saveRecordForm', L('Thêm bản ghi', 'New record'))); },
+  editRecord: d => { const r = findInf(d.id); UI.flow = { type: 'record', id: r.id }; setSheet(recordForm(r, 'saveRecordForm', L('Sửa bản ghi', 'Edit record'))); },
+  rfDir: (d, el) => { $$('#rfDir button').forEach(b => b.classList.toggle('on', b === el)); },
+  saveRecordForm: () => {
+    const v = readRecordForm(); if (!v) return;
+    if (UI.flow?.id) Object.assign(findInf(UI.flow.id), v);
+    else { const r = Object.assign({ id: uid('inf'), status: 'pending', created: todayISO(), source: 'manual' }, v); S.informal.push(r); S.undo = { type: 'informal', id: r.id }; }
+    closeSheet(); afterChange(); toast(L('Đã lưu', 'Saved'));
+  },
+  deleteRecord: d => confirmSheet(L('Xoá bản ghi này?', 'Delete this record?'), L('Bạn có thể ghi lại sau nếu cần.', 'You can record it again later.'), () => { S.informal = S.informal.filter(r => r.id !== d.id); afterChange(); toast(L('Đã xoá', 'Deleted')); }),
+  markReceived: d => {
+    const r = findInf(d.id); if (!r || r.status === 'paid') return;
+    r.status = 'paid'; r.paidAt = todayISO();
+    S.payments.push({ id: uid('pay'), kind: 'received', refId: r.id, name: r.person, amount: r.amount, date: todayISO(), onTime: true, method: 'manual' });
+    closeSheet(); afterChange(); toast(L(`Đã nhận ${vshort(r.amount)} từ ${r.person} 🎉`, `Received ${vshort(r.amount)} from ${r.person} 🎉`));
+  },
+  remind: d => remindSheet(d.id),
+  copyRemind: () => { copyText($('#remindText')?.textContent || ''); },
+  shareConfirm: d => inviteSheet(null, d.id),
+  simFriendConfirm: d => { const r = findInf(d.id); if (r && r.status === 'pending') r.status = 'confirmed'; closeSheet(); afterChange(); toast(L(`${r.person} đã xác nhận (mô phỏng) ✓`, `${r.person} confirmed (simulated) ✓`)); },
+  copyLink: d => copyText(d.url),
+
+  /* groups */
+  groupAdd: d => { closeSheet(); const top = UI.stack[UI.stack.length - 1]; if (!top || top.screen !== 'group' || top.params.id !== d.gid) push('group', { id: d.gid }); startExpense(d.gid, d.amount ? { amount: +d.amount, desc: d.desc } : {}); },
+  newGroup: d => newGroupSheet(d.name || '', d.emoji || '👥'),
+  createGroup: () => {
+    const name = $('#ngName').value.trim(); if (!name) return toast(L('Nhập tên nhóm', 'Enter a group name'));
+    const names = $('#ngMembers').value.split(',').map(s => s.trim()).filter(Boolean);
+    const g = { id: uid('g'), name, emoji: $('#ngEmoji').value.trim() || '👥', settleDay: 31, color: AV_COLORS[S.groups.length % AV_COLORS.length], settlements: [], members: [{ id: 'me', name: S.user.name || 'Me' }, ...names.map(n => ({ id: uid('m'), name: n, invited: true }))], messages: [{ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P('Nhóm đã được tạo. Mời bạn bè bằng link – không cần cài app.', 'Group created. Invite friends by link – no app needed.') }] };
+    S.groups.unshift(g); closeSheet(); afterChange(); push('group', { id: g.id });
+  },
+  groupInfo: d => groupInfo(d.id),
+  addMember: d => {
+    const g = findGroup(d.gid), n = $('#memName').value.trim(), ph = $('#memPhone').value.trim();
+    if (!n) return toast(L('Nhập tên', 'Enter a name'));
+    g.members.push({ id: uid('m'), name: n, phone: ph, invited: true });
+    g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Đã mời ${n}${ph ? ' (' + ph + ')' : ''}`, `Invited ${n}${ph ? ' (' + ph + ')' : ''}`) });
+    afterChange(); groupInfo(g.id); toast(L(`Đã gửi lời mời tới ${n} (mô phỏng SMS)`, `Invite sent to ${n} (simulated SMS)`));
+  },
+  inviteLink: d => inviteSheet(d.gid || null, null),
+  settle: d => openSettle(d.id),
+  markSettled: d => { recordSettlement(d.gid, d.from, d.to, +d.amount, !!d.sim); afterChange(); openSettle(d.gid); },
+  expConfirm: d => { const m = findGroup(d.gid).messages.find(x => x.id === d.mid); m.expense.confirmations.me = 'confirmed'; afterChange(); toast(L('Đã xác nhận ✓', 'Confirmed ✓')); },
+  expDispute: d => { const g = findGroup(d.gid), m = g.messages.find(x => x.id === d.mid); m.expense.confirmations.me = 'disputed'; g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Bạn báo “${tx(m.expense.desc)}” chưa đúng – khoản này được tách khỏi số dư nhóm cho tới khi thống nhất.`, `You flagged “${tx(m.expense.desc)}” – it's kept out of group balances until agreed.`) }); afterChange(); toast(L('Đã báo chưa đúng', 'Flagged as not right')); },
+  simConfirm: d => { const g = findGroup(d.gid), m = g.messages.find(x => x.id === d.mid); Object.keys(m.expense.confirmations).forEach(k => { if (m.expense.confirmations[k] === 'pending') m.expense.confirmations[k] = 'confirmed'; }); afterChange(); toast(L('Mô phỏng: các thành viên đã xác nhận ✓', 'Simulated: members confirmed ✓')); },
+  expNext: d => {
+    const f = UI.flow; if (!f) return;
+    if (f.step === 'what' && d.to === 'payer') {
+      const txt = $('#expText').value.trim(), a = NLP.amount(txt);
+      if (!a) return toast(L('Thêm số tiền, VD: Lẩu 640k', 'Add an amount, e.g. Hotpot 640k'));
+      f.d.total = a; f.d.desc = txt.replace(/\d+(?:[.,]\d+)*\s*(k|tr|triệu|trieu|m|đ|d|vnd|nghìn|ngàn)?\b/gi, '').trim() || tx(NLP.describe(txt));
+      f.d.custom = {};
+    }
+    if (f.step === 'who' && d.to === 'review') {
+      if (!f.d.who.length) return toast(L('Chọn ít nhất một người', 'Pick at least one person'));
+      if (f.d.mode === 'custom' && Math.abs(sum(Object.values(expenseShares(f.d))) - f.d.total) > 1) return toast(L('Tổng các phần chưa bằng số tiền', 'Shares don\'t add up to the total'));
+    }
+    f.step = d.to; renderExpense();
+  },
+  expPayer: d => { UI.flow.d.payer = d.id; renderExpense(); },
+  expMode: d => { UI.flow.d.mode = d.m; renderExpense(); },
+  expWho: d => { const w = UI.flow.d.who; const i = w.indexOf(d.id); i >= 0 ? w.splice(i, 1) : w.push(d.id); renderExpense(); },
+  expSave: () => saveExpense(),
+  expReceipt: () => { UI.flow.d.desc = L('Lẩu (hoá đơn)', 'Hotpot (receipt)'); UI.flow.d.total = 480000; UI.flow.step = 'payer'; renderExpense(); toast(L('Mô phỏng: đã đọc hoá đơn 480.000 ₫', 'Simulated: receipt read, ₫480,000')); },
+  groupSend: d => { const i = $('#groupInput'); const v = i?.value.trim(); if (!v) return; const g = findGroup(d.gid); g.messages.push({ id: uid('msg'), type: 'text', from: 'me', text: v, ts: Date.now() }); save(); render(); scrollGroup(); setTimeout(() => $('#groupInput')?.focus(), 40); },
+
+  /* payments */
+  quickPay: d => startQuickPay(d),
+  payStep: d => { UI.flow.step = d.s; renderPay(); },
+  payBank: d => { UI.flow.bank = d.b; UI.flow.step = 'auth'; renderPay(); },
+  payApply: () => applyPayment(),
+
+  /* notifications */
+  snooze: d => { S.snooze[d.key] = addDays(todayISO(), 1); save(); render(); toast(L('Shelly sẽ nhắc lại vào ngày mai', 'Shelly will remind you tomorrow')); },
+  readAll: () => { notifList().forEach(n => S.read[n.key] = true); save(); render(); },
+  notifPrefs: () => notifPrefsSheet(),
+  setReminder: d => { S.prefs.reminderDays = +d.d; save(); render(); notifPrefsSheet(); },
+  toneSheet: () => toneSheet(),
+  setTone: d => { S.tone = d.t; save(); render(); toneSheet(); },
+
+  /* wallet & planner */
+  projMode: d => { UI.projMode = d.m; render(); },
+  addLoan: () => addLoanSheet(),
+  manualLoan: () => { UI.flow = { type: 'loanForm', id: null }; setSheet(loanForm({}, 'saveLoanForm', L('Nhập khoản vay', 'Enter a loan'))); },
+  editLoan: d => { const l = findLoan(d.id); UI.flow = { type: 'loanForm', id: l.id }; openSheet(loanForm(l, 'saveLoanForm', L('Sửa khoản vay', 'Edit loan'), l.id)); },
+  saveLoanForm: () => {
+    const v = readLoanForm(); if (!v) return;
+    if (UI.flow?.id) { const l = findLoan(UI.flow.id); Object.assign(l, v, { label: kindLabel(v.kind), prepayFee: v.prepayFee ?? 0, prepayUnknown: v.prepayFee == null, methodUnknown: false, rateDerived: false }); if (!l.principal || l.principal < l.balance) l.principal = l.balance; }
+    else { const l = Object.assign({ id: uid('ln'), label: kindLabel(v.kind), principal: v.balance, startDate: todayISO(), paidCycles: [], source: 'manual' }, v, { prepayFee: v.prepayFee ?? 0, prepayUnknown: v.prepayFee == null }); if (!l.endDate) { const m = Engine.estMonths(l); if (isFinite(m)) { l.endDate = dateIn(ymKey(addMonths(todayISO(), m)), l.payDay); l.endEstimated = true; } } S.loans.push(l); S.undo = { type: 'loan', id: l.id }; }
+    closeSheet(); afterChange(); toast(L('Đã lưu khoản vay', 'Loan saved'));
+  },
+  deleteLoan: d => confirmSheet(L('Xoá khoản vay này?', 'Delete this loan?'), L('Lịch sử thanh toán của khoản này cũng sẽ bị xoá.', 'Its payment history will be removed too.'), () => { S.loans = S.loans.filter(l => l.id !== d.id); S.payments = S.payments.filter(p => p.refId !== d.id); UI.stack.pop(); afterChange(); toast(L('Đã xoá', 'Deleted')); }),
+  priority: d => { UI.priority = d.p; if (S.finance) S.finance.priority = d.p; save(); render(); },
+  toggleWhy: () => { UI.showWhy = !UI.showWhy; render(); },
+  askShelly: () => { openChat(); think(() => showPlanCard()); },
+  editFinance: () => financeSheet(),
+  segPick: (d, el) => { el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); },
+  saveFinance: () => {
+    const g = k => { const x = $('#ff_' + k).value.trim(); if (x === '') return null; return /[a-z]/i.test(x) ? NLP.amount(x) : +x.replace(/\D/g, ''); };
+    const f = { income: g('income'), expenses: g('expenses'), savings: g('savings') ?? 0, reserveMonths: +($('#ffMonths .on')?.dataset.v || 3), priority: S.finance?.priority || 'interest' };
+    if (!f.income || f.expenses == null) return toast(L('Cần thu nhập và chi tiêu', 'Income and expenses are required'));
+    S.finance = f; closeSheet(); afterChange(); toast(L('Đã tính lại kế hoạch', 'Plan recalculated'));
+  },
+  sampleFinance: () => { S.finance = { income: 28e6, expenses: 12e6, savings: 40e6, reserveMonths: 3, priority: 'interest' }; closeSheet(); afterChange(); },
+  clearScenario: () => { UI.scenario = null; render(); },
+  openStress: d => { UI.stressDraft = { incomeDrop: +d.incomedrop || +d.incomeDrop || 0, rateUp: +d.rateup || +d.rateUp || 0, oneOff: 0, extraMonthly: 0 }; push('stress'); },
+  preset: d => { UI.stressDraft = { job: { incomeDrop: 100, rateUp: 0, oneOff: 0, extraMonthly: 0 }, cut: { incomeDrop: 30, rateUp: 0, oneOff: 0, extraMonthly: 0 }, rate: { incomeDrop: 0, rateUp: 3, oneOff: 0, extraMonthly: 0 }, health: { incomeDrop: 0, rateUp: 0, oneOff: 20e6, extraMonthly: 0 } }[d.p]; const b = $('#stressBody'); if (b) b.innerHTML = stressBody(UI.stressDraft); },
+  applyScenario: () => {
+    UI.scenario = Object.assign({}, UI.stressDraft); UI.stressDraft = null;
+    UI.stack.pop();
+    if (UI.stack[UI.stack.length - 1]?.screen !== 'planner') UI.stack.push({ screen: 'planner', params: {}, fresh: true });
+    render(); toast(L('Kế hoạch đã tính lại với cú sốc này', 'Plan recalculated for this shock'));
+  },
+
+  /* campaigns */
+  tetPlan: () => { if (S.finance) push('planner'); else openChat('plan'); },
+  eoiStart: d => { UI.flow = { type: 'eoi', cid: d.id, step: 1, d: { name: S.user.name || '', phone: '', income: null } }; renderEOI(true); },
+  eoiNext: () => { const f = UI.flow; f.d.name = $('#eoiName').value.trim(); f.d.phone = $('#eoiPhone').value.trim(); if (!f.d.name || f.d.phone.replace(/\D/g, '').length < 9) return toast(L('Nhập họ tên và số điện thoại hợp lệ', 'Enter your name and a valid phone number')); f.step = 2; renderEOI(); },
+  eoiIncome: d => { UI.flow.d.income = +d.i; UI.flow.step = 3; renderEOI(); },
+  eoiSubmit: () => { if (!$('#eoiConsent').checked) return toast(L('Cần bạn đồng ý để gửi', 'Your consent is needed to send')); const f = UI.flow; S.applications.push({ campaignId: f.cid, date: todayISO(), income: f.d.income }); f.step = 4; save(); renderEOI(); render(); },
+
+  /* profile */
+  editProfile: () => profileSheet(),
+  saveProfile: () => { S.user.name = $('#pfName').value.trim(); S.user.age = $('#pfAge').value.replace(/\D/g, '').slice(0, 3); syncMeName(); closeSheet(); afterChange(); },
+  setLang: d => { S.lang = d.l; save(); closeSheet(); render(); },
+  linkedAccounts: () => openSheet(`<h2 class="sheet-title">${L('Tài khoản liên kết', 'Connected accounts')}</h2>${shelly(80, 'think')}<p class="muted">${L('Trong bản chính thức, bạn có thể liên kết ngân hàng (qua Open API được cấp phép) để Goldshell tự cập nhật khoản vay và giao dịch. Bản mẫu chưa kết nối ngân hàng thật.', 'In the full product you could connect banks (via licensed Open APIs) so Goldshell updates loans and transactions automatically. This prototype has no real bank connections.')}</p>${simTag(L('Tích hợp tương lai', 'Future integration'))}`),
+  privacySheet: () => privacySheet(),
+  aboutSheet: () => aboutSheet(),
+  exportData: () => { const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'goldshell-data.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); toast(L('Đã xuất dữ liệu', 'Data exported')); },
+  resetDemo: () => confirmSheet(L('Khôi phục dữ liệu mẫu?', 'Restore sample data?'), L('Dữ liệu hiện tại sẽ được thay bằng dữ liệu ví dụ.', 'Your current data will be replaced with sample data.'), () => { const lang = S.lang, name = S.user.name; S = seedState(lang, name); S.onboarded = true; UI.stack = []; UI.scenario = null; UI.priority = null; UI.ctx = null; save(); go('home'); toast(L('Đã khôi phục', 'Restored')); }),
+  deleteData: () => confirmSheet(L('Xoá toàn bộ dữ liệu?', 'Delete all your data?'), L('Mọi bản ghi, khoản vay, nhóm và lịch sử sẽ bị xoá vĩnh viễn khỏi máy này. Không thể hoàn tác.', 'All records, loans, groups and history will be permanently removed from this device. This can\'t be undone.'), () => { const lang = S.lang; S = seedState(lang, ''); Object.assign(S, { loans: [], informal: [], payments: [], groups: [], events: [], chat: [], unlocked: [], finance: null, onboarded: true }); UI.stack = []; UI.scenario = null; save(); go('home'); toast(L('Đã xoá dữ liệu', 'Data deleted')); }, true),
+
+  /* onboarding */
+  onbLang: d => { S.lang = d.l; UI.onb = 2; save(); render(); setTimeout(() => $('#onbName')?.focus(), 200); },
+  onbDone: () => { S.user.name = ($('#onbName')?.value || '').trim(); syncMeName(); S.onboarded = true; save(); render(); toast(L('Chào mừng tới Goldshell 🐢', 'Welcome to Goldshell 🐢')); },
+  onbSkip: () => { S.onboarded = true; save(); render(); }
+};
+
+function syncMeName() { S.groups.forEach(g => { const me = g.members.find(m => m.id === 'me'); if (me) me.name = S.user.name || L('Bạn', 'You'); }); }
+function copyText(t) {
+  const done = () => toast(L('Đã sao chép', 'Copied'));
+  try { navigator.clipboard.writeText(t).then(done, () => { fallbackCopy(t); done(); }); } catch (e) { fallbackCopy(t); done(); }
+}
+function fallbackCopy(t) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { } ta.remove(); }
+function confirmSheet(title, body, onYes, danger) {
+  UI.confirmYes = onYes;
+  openSheet(`<h2 class="sheet-title">${title}</h2><p class="muted">${body}</p><div class="row-btns mt16"><button class="btn btn-ghost" data-act="closeSheet">${L('Huỷ', 'Cancel')}</button><button class="btn ${danger ? 'btn-danger' : 'btn-dark'}" data-act="confirmYes">${L('Đồng ý', 'Confirm')}</button></div>`);
+}
+A.confirmYes = () => { const f = UI.confirmYes; UI.confirmYes = null; closeSheet(); if (f) f(); };
+
+/* ---------------- events ---------------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  if (el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
+  const fn = A[el.dataset.act];
+  if (!fn) return;
+  e.preventDefault();
+  if (el.dataset.nkey) { S.read[el.dataset.nkey] = true; save(); }
+  fn(el.dataset, el, e);
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.id === 'chatForm') A.sendChat();
+  if (e.target.id === 'groupForm') A.groupSend({ gid: e.target.dataset.gid });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'expText') { e.preventDefault(); A.expNext({ to: 'payer' }); }
+  if (e.key === 'Enter' && e.target.id === 'onbName') { e.preventDefault(); A.onbDone(); }
+  if (e.key === 'Escape') { if ($('#sheet').classList.contains('open')) closeSheet(); else if (UI.stack.length) A.back(); }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.sl) {
+    UI.stressDraft[t.dataset.sl] = +t.value;
+    const tmp = document.createElement('div'); tmp.innerHTML = stressBody(UI.stressDraft);
+    ['stressTop', 'stressBottom'].forEach(id => { const n = tmp.querySelector('#' + id); if (n) $('#' + id).replaceWith(n); });
+    const lbl = tmp.querySelector('#sv_' + t.dataset.sl); if (lbl) $('#sv_' + t.dataset.sl).textContent = lbl.textContent;
+  }
+  if (t.dataset.custom && UI.flow?.type === 'expense') {
+    UI.flow.d.custom[t.dataset.custom] = (+t.value.replace(/[^\d.]/g, '') || 0) * 1000;
+    const s = sum(Object.values(expenseShares(UI.flow.d))), ok = Math.abs(s - UI.flow.d.total) < 1;
+    const el = $('#expSum'); if (el) { el.textContent = `${L('Tổng đã chia', 'Allocated')}: ${vnd(s)} / ${vnd(UI.flow.d.total)}`; el.className = `tiny mt8 ${ok ? 'muted' : 'coral-t'}`; }
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.pref) { S.prefs[t.dataset.pref] = t.checked; save(); render(); }
+  if (t.dataset.actChange === 'settleDay') { findGroup(t.dataset.gid).settleDay = +t.value; afterChange(); toast(L('Đã đổi ngày quyết toán', 'Settlement day updated')); }
+  if (t.id === 'fileInput' || t.id === 'camInput') { const f = t.files[0]; t.value = ''; if (f) { if (!UI.stack.some(s => s.screen === 'chat')) openChat(); handleUpload(f); } }
+  if (t.id === 'photoInput') {
+    const f = t.files[0]; t.value = ''; if (!f) return;
+    const img = new Image(), fr = new FileReader();
+    fr.onload = () => { img.onload = () => { const c = document.createElement('canvas'), s = 160; c.width = c.height = s; const k = Math.max(s / img.width, s / img.height); c.getContext('2d').drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k); S.user.photo = c.toDataURL('image/jpeg', .8); save(); profileSheet(); render(); }; img.src = fr.result; };
+    fr.readAsDataURL(f);
+  }
+});
+/* chart tooltips (tap or hover) */
+function showTip(target) {
+  const chart = target.closest('.chart'); if (!chart) return;
+  const tip = chart.querySelector('.tip'); const r = target.getBoundingClientRect(), cr = chart.getBoundingClientRect();
+  tip.textContent = target.dataset.tip;
+  tip.style.left = clamp(r.left + r.width / 2 - cr.left, 60, cr.width - 60) + 'px';
+  tip.style.top = Math.max(0, r.top - cr.top - 8) + 'px';
+  tip.classList.add('show');
+  chart.querySelectorAll('.hl-mark').forEach(x => x.classList.remove('hl-mark'));
+  target.previousElementSibling?.classList.add('hl-mark');
+}
+document.addEventListener('pointerover', e => { const t = e.target.closest('[data-tip]'); if (t) showTip(t); });
+document.addEventListener('pointerdown', e => { const t = e.target.closest('[data-tip]'); if (t) showTip(t); });
+document.addEventListener('pointerout', e => { const t = e.target.closest('[data-tip]'); if (t && e.pointerType === 'mouse') t.closest('.chart')?.querySelector('.tip')?.classList.remove('show'); });
+
+/* ---------------- boot ---------------- */
+(function init() {
+  S = loadState();
+  if (!S || S.v !== 1) { S = seedState('vi', ''); save(); }
+  render();
+})();
