@@ -369,7 +369,7 @@ const Cloud = (() => {
     await flush();
     const token = randomToken(24);   // 32 url-safe chars
     check(await sb.from('confirm_links').insert({ token_hash: hex(await sha256(token)), owner_id: user.id, record_id: recordId }));
-    return `${sitePath()}/confirm.html#t=${token}`;
+    return `${sitePath()}/confirm#t=${token}`;
   }
   async function inviteLink(gid) {
     await flush();

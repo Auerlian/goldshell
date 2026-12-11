@@ -23,7 +23,7 @@ function renderSignIn() {
         <button class="btn btn-ghost btn-block" data-act="startDemo">${L('Dùng thử với dữ liệu mẫu', 'Try it with sample data')}</button>
       </div>
       <p class="tiny muted center">${L('Goldshell chỉ nhận tên và ảnh đại diện Zalo của bạn. Không bao giờ hỏi mật khẩu hay mã OTP ngân hàng.', 'Goldshell only receives your Zalo name and profile picture. It never asks for bank passwords or OTPs.')}</p>
-      <p class="tiny muted center"><a href="privacy.html">${L('Chính sách quyền riêng tư', 'Privacy policy')}</a></p>
+      <p class="tiny muted center"><a href="/privacy">${L('Chính sách quyền riêng tư', 'Privacy policy')}</a></p>
     </div>`;
   sessionStorage.removeItem('gs.loginError');
 }

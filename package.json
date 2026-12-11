@@ -1,10 +1,11 @@
 {
   "name": "goldshell",
   "private": true,
-  "description": "Goldshell – AI financial companion (static web app + Supabase)",
+  "description": "Goldshell \u2013 AI financial companion (static web app + Supabase)",
   "scripts": {
     "test": "node --test tests/",
     "check": "node tests/syntax-check.mjs",
-    "serve": "npx --yes http-server -c-1 -p 5173 ."
+    "serve": "npx --yes http-server -c-1 -p 5173 .",
+    "deploy": "sh scripts/deploy.sh"
   }
 }
