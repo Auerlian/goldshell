@@ -1,5 +1,5 @@
 /* Goldshell service worker: offline app shell + push reminders. Bump VERSION on every deploy. */
-const VERSION = 'gs-2025-01-02';
+const VERSION = 'gs-2025-01-03';
 const SHELL = [
   './', 'css/styles.css', 'manifest.webmanifest', 'icon.svg',
   'vendor/supabase-2.120.0.js', 'vendor/qrcode-generator-1.5.2.js',
