@@ -546,9 +546,9 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* ---------- signed-in additions ---------- */
-.btn-zalo { background: #0068FF; color: #fff; }
-.btn-zalo:active { filter: brightness(.92); }
-.zalo-mark { display: inline-block; background: #fff; color: #0068FF; border-radius: 6px; padding: 1px 6px; font-size: 12px; margin-right: 6px; }
+.btn-google { background: #fff; color: #1F1F1F; border: 1px solid #747775; gap: 10px; }
+.btn-google:active { background: #F2F2F2; }
+.g-mark { flex: none; }
 .center-seg { margin: 4px auto 0; width: max-content; }
 .onb-in a { color: inherit; }
 

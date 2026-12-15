@@ -6,6 +6,7 @@
     "test": "node --test tests/",
     "check": "node tests/syntax-check.mjs",
     "serve": "npx --yes http-server -c-1 -p 5173 .",
-    "deploy": "sh scripts/deploy.sh"
+    "deploy": "sh scripts/deploy.sh",
+    "setup:supabase": "node scripts/setup-supabase.mjs"
   }
 }

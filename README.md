@@ -1,13 +1,13 @@
 # Goldshell – AI financial companion
 
-Bilingual (Vietnamese/English) web app for tracking everyday debts, loans and group expenses, with a repayment planner. Sign in with Zalo; data syncs through Supabase.
+Bilingual (Vietnamese/English) web app for tracking everyday debts, loans and group expenses, with a repayment planner. Sign in with Google; data syncs through Supabase. Live at https://goldshell.pages.dev.
 
 - **Set up and deploy:** [docs/SETUP.md](docs/SETUP.md)
 - **Product spec and roadmap:** [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md)
 
 ## Two modes
 
-- **Signed in** (when `js/config.js` is filled in): Zalo sign-in, cloud sync, real groups and invite links, debt confirmation links, VietQR payment codes, push reminders, Gemini fallback for Shelly and document reading.
+- **Signed in** (when `js/config.js` is filled in): Google sign-in, cloud sync, real groups and invite links, debt confirmation links, VietQR payment codes, push reminders, Gemini fallback for Shelly and document reading.
 - **Demo** ("Try it with sample data", or when `js/config.js` is empty): the original prototype. Data stays in the browser and integrations are simulated and labelled.
 
 ## Demo script (6 journeys)
@@ -25,12 +25,13 @@ Bilingual (Vietnamese/English) web app for tracking everyday debts, loans and gr
 | `js/nlp.js` | Rule-based Vietnamese/English parser |
 | `js/chat.js` | Shelly conversation, AI fallback, document reading |
 | `js/data.js` | Data model, sample data, selectors, netting |
-| `js/cloud.js` | Supabase: Zalo sign-in, load/sync, realtime, links, push, AI calls |
+| `js/cloud.js` | Supabase: Google sign-in, load/sync, realtime, links, push, AI calls |
 | `js/ui-*.js` | Screens (`ui-account.js` = signed-in features) |
 | `js/vietqr.js`, `js/banks.js` | VietQR payload + NAPAS bank list |
 | `js/main.js` | Controller and boot |
 | `confirm.html` | Public page behind debt confirmation links |
 | `sw.js`, `manifest.webmanifest` | Offline app shell and push notifications |
 | `supabase/migrations` | Database schema and row-level security |
-| `supabase/functions` | Edge Functions: `zalo-auth`, `confirm`, `shelly-ai`, `send-reminders`, `delete-account` |
+| `supabase/functions` | Edge Functions: `confirm`, `shelly-ai`, `send-reminders`, `delete-account` |
+| `scripts/` | `setup-supabase.mjs` (one-shot backend setup from `.env`), `deploy.sh` (Cloudflare Pages) |
 | `tests/` | `npm test` (offline) |

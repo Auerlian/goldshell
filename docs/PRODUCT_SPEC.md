@@ -74,7 +74,7 @@ Users sign in with a Vietnamese phone number, their data lives in the cloud and 
 
 | Layer | Recommendation | Why |
 |---|---|---|
-| Front end | Keep the existing vanilla JS UI as plain scripts with no build step (decided during Phase 1: Cloudflare Pages serves the repo as-is; libraries are vendored in `vendor/`). The in-memory `S` state stays; `js/cloud.js` syncs it to Supabase. Add a bundler later only if the code grows past what plain scripts handle well. | Reuses the 3,400 lines that already work, no toolchain to maintain. |
+| Front end | Keep the existing vanilla JS UI as plain scripts with no build step (decided during Phase 1: Cloudflare Pages serves the site files as-is; libraries are vendored in `vendor/`). The in-memory `S` state stays; `js/cloud.js` syncs it to Supabase. Add a bundler later only if the code grows past what plain scripts handle well. | Reuses the 3,400 lines that already work, no toolchain to maintain. |
 | Engine | Keep `engine.js` and `nlp.js` as shared, unit-tested modules usable on client and server. | Deterministic maths is the product's core claim. |
 | Backend + DB | **Supabase** (managed Postgres, auth with phone OTP, row-level security, realtime, storage, scheduled functions). | Relational data (groups, members, expenses, settlements) fits Postgres; realtime covers the group feed; phone auth is built in. |
 | Alternative | Firebase (Auth phone sign-in + Firestore). Simplest phone OTP setup, but group netting and reporting are awkward in a document DB. | |
@@ -128,7 +128,7 @@ Money stored as integer VND (`bigint`), never floats.
 | Partners | None yet | Partner campaigns and lead forms hidden at launch; code kept behind a flag. |
 | Real AI | Yes, if cheap | Free-tier LLM for chat fallback and document reading, with privacy limits (section 8). |
 | Data residency | Not required | Any cloud region; pick Singapore for latency. |
-| Sign-in | Option B: Sign in with Zalo | Free. See section 8.1 for how it fits the backend. Phone OTP can be linked later. |
+| Sign-in | Sign in with Google (replaced the earlier Zalo choice) | Free and built into Supabase Auth, so no custom sign-in server code. Phone number stays an optional, unverified profile field. Phone OTP can be linked later if there is budget. |
 
 ## 8. Zero-budget constraints
 
@@ -148,20 +148,19 @@ Phone OTP can be added later on top of B or C without losing accounts (link the 
 - Web push: free (browser push services). iOS needs the site installed to the home screen.
 - AI: Google Gemini API free tier (rate-limited). On free tiers, providers may use prompts to improve their models, so do not send identifiable financial data: strip names and phone numbers before sending, and keep the rule-based parser as the first pass so most messages never reach the model. Document reading sends the image itself, so make it opt-in with a clear notice.
 
-### 8.1 Zalo sign-in design
+### 8.1 Google sign-in design
 
-Supabase has no built-in Zalo provider, so sign-in runs through a small Supabase Edge Function:
+Supabase Auth handles Google OAuth directly:
 
-1. The web app starts Zalo OAuth v4 (`https://oauth.zaloapp.com/v4/permission`) with PKCE and a random `state`.
-2. Zalo redirects back with a code. The app sends the code and PKCE verifier to the Edge Function.
-3. The Edge Function exchanges the code for a Zalo access token (app secret stays server-side), reads the Zalo user id, name and avatar from the Graph API, and finds or creates the matching Supabase user (keyed on Zalo id).
-4. The Edge Function returns a Supabase session (via the admin API: generate a one-time sign-in token and verify it), so RLS and `auth.uid()` work as normal.
+1. The web app calls `supabase.auth.signInWithOAuth({ provider: 'google' })` (PKCE flow). The user picks a Google account.
+2. Google returns to Supabase, which redirects back to the site with a one-time code. The app exchanges it for a session.
+3. On the first sign-in, a database trigger copies the Google name and picture into `profiles`.
+4. Email/password sign-up is turned off, so accounts can only be created through Google.
 
-Phone number: whether Zalo's web login can return the user's phone number, and what review that requires, is **unverified**. Until it is confirmed, the user types their phone number during onboarding and it is stored as unverified. It is used only to match friends and group invites, never as a login credential.
+Goldshell receives the user's name, email address and profile picture. The phone number is typed by the user during onboarding, stored as unverified, and used only to match friends and group invites.
 
-Setup needed from the team (free): a Zalo developer account and app at developers.zalo.me (app id, app secret, registered callback URL), a Supabase project, a Cloudflare Pages project linked to this GitHub repo, and a Gemini API key from Google AI Studio.
+Setup needed from the team (free): a Supabase project and a Google Cloud OAuth client (Web application). Optional: a Gemini API key. Steps in `docs/SETUP.md`.
 
 ## 9. Open questions for the team
 
 1. Who owns legal review (privacy policy, Decree 13 compliance)?
-2. Can Zalo provide verified phone numbers for web login (check during Zalo app setup)?

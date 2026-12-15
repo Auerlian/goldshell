@@ -4,11 +4,10 @@
 -- Every table has row-level security; the service role (Edge Functions) bypasses it.
 
 -- ---------------------------------------------------------------------------
--- Profiles (one per auth user, created by the zalo-auth Edge Function)
+-- Profiles (one per auth user, created by the on_auth_user_created trigger below)
 -- ---------------------------------------------------------------------------
 create table public.profiles (
   id           uuid primary key references auth.users (id) on delete cascade,
-  zalo_id      text unique,
   display_name text not null default '',
   avatar_url   text,
   phone        text,                       -- typed by the user, NOT verified
@@ -21,9 +20,25 @@ create table public.profiles (
 alter table public.profiles enable row level security;
 create policy "profiles: read own" on public.profiles for select using (id = auth.uid());
 create policy "profiles: update own" on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
--- zalo_id may only be set by the service role (column-level grant; rows are created by the Edge Function)
+-- Rows are created only by the trigger; users may edit these columns of their own row.
 revoke insert, update on public.profiles from anon, authenticated;
 grant update (display_name, avatar_url, phone, bank_bin, bank_account, bank_name, updated_at) on public.profiles to authenticated;
+
+-- Google sign-in (Supabase Auth) creates the auth.users row; copy name and picture into a profile.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, display_name, avatar_url)
+  values (
+    new.id,
+    left(coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', ''), 60),
+    coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture')
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
 
 -- ---------------------------------------------------------------------------
 -- App state blob: language, prefs, finance profile, chat, events, achievements

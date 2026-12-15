@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
    Goldshell – cloud layer (Supabase).
-   - Sign in with Zalo (OAuth v4 + PKCE, exchanged by the zalo-auth Edge Function)
+   - Sign in with Google (Supabase Auth OAuth with PKCE; Supabase creates the account)
    - Loads the signed-in user's data into the global state `S`
    - Syncs local changes back: every save() schedules a diff-based push
        personal:  user_state (settings blob) + user_records (informal, loan, payment)
@@ -13,7 +13,7 @@
    ========================================================= */
 const Cloud = (() => {
   const C = (typeof GS_CONFIG !== 'undefined') ? GS_CONFIG : {};
-  const enabled = !!(C.SUPABASE_URL && C.SUPABASE_ANON_KEY && C.ZALO_APP_ID && window.supabase);
+  const enabled = !!(C.SUPABASE_URL && C.SUPABASE_ANON_KEY && window.supabase);
   const DEMO_STORE = 'goldshell.v1';
   const SEED_GROUPS = ['g_cafe', 'g_dalat'];
   const STATE_KEYS = ['lang', 'onboarded', 'user', 'tone', 'prefs', 'finance', 'chat', 'events', 'read', 'snooze', 'applications', 'unlocked', 'payees'];
@@ -42,33 +42,28 @@ const Cloud = (() => {
     return data;
   }
 
-  /* ---------------- auth: Sign in with Zalo ---------------- */
-  async function startZaloLogin() {
-    const verifier = randomToken(32);                       // 43 chars
-    const challenge = b64url(await sha256(verifier));
-    const state = randomToken(16);
-    sessionStorage.setItem('gs.pkce', JSON.stringify({ verifier, state }));
-    const q = new URLSearchParams({ app_id: C.ZALO_APP_ID, redirect_uri: sitePath() + '/', code_challenge: challenge, state });
-    location.assign('https://oauth.zaloapp.com/v4/permission?' + q.toString());
-  }
-  async function finishZaloLogin(params) {
-    const saved = JSON.parse(sessionStorage.getItem('gs.pkce') || 'null');
-    sessionStorage.removeItem('gs.pkce');
-    if (!saved || saved.state !== params.get('state')) throw new Error('login_state_mismatch');
-    const res = await fnCall('zalo-auth', { code: params.get('code'), code_verifier: saved.verifier });
-    check(await sb.auth.setSession({ access_token: res.access_token, refresh_token: res.refresh_token }));
+  /* ---------------- auth: Sign in with Google (Supabase OAuth, PKCE) ---------------- */
+  async function startGoogleLogin() {
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: sitePath() + '/', queryParams: { prompt: 'select_account' } }
+    });
+    if (error) throw error;
   }
 
   /** Runs once at startup. Returns 'live' (S loaded), 'signedOut', or 'error'. */
   async function boot() {
     if (!enabled) return 'signedOut';
-    sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+    sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' } });
     const url = new URL(location.href);
     const join = url.searchParams.get('join'); if (join) sessionStorage.setItem('gs.join', join);
     const tab = url.searchParams.get('tab'); if (tab) sessionStorage.setItem('gs.tab', tab);
     let loginError = null;
-    if (url.searchParams.get('code') && url.searchParams.get('state')) {
-      try { await finishZaloLogin(url.searchParams); } catch (e) { loginError = e; console.warn('[cloud] login failed', e); }
+    // Back from Google: Supabase redirects with ?code=… (or ?error=…); exchange it using the stored PKCE verifier
+    if (url.searchParams.get('code')) {
+      try { check(await sb.auth.exchangeCodeForSession(url.searchParams.get('code'))); } catch (e) { loginError = e; console.warn('[cloud] login failed', e); }
+    } else if (url.searchParams.get('error')) {
+      loginError = new Error(url.searchParams.get('error_description') || url.searchParams.get('error'));
     }
     if (url.search) history.replaceState(null, '', url.pathname + url.hash);
     if (loginError) { sessionStorage.setItem('gs.loginError', loginError.code || loginError.message || 'login_failed'); }
@@ -446,7 +441,7 @@ const Cloud = (() => {
   }
 
   return {
-    enabled, boot, startZaloLogin, signOut, deleteAccount, schedule, flush, refreshAll,
+    enabled, boot, startGoogleLogin, signOut, deleteAccount, schedule, flush, refreshAll,
     saveProfile, demoData, importDemo, confirmLink, inviteLink, previewJoin, joinGroup,
     pushSupported, pushStatus, enablePush, disablePush, aiParse, aiExtract,
     get live() { return live; }, get isNew() { return isNew; }, get userId() { return user?.id; }, DEMO_STORE

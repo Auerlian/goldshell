@@ -19,10 +19,10 @@ function renderSignIn() {
       <div class="seg sm center-seg"><button class="${preLang() === 'vi' ? 'on' : ''}" data-act="preLang" data-l="vi">🇻🇳 VI</button><button class="${preLang() === 'en' ? 'on' : ''}" data-act="preLang" data-l="en">🇬🇧 EN</button></div>
       ${err ? `<div class="banner-note mt12">${L('Đăng nhập chưa thành công, bạn thử lại nhé.', 'Sign-in didn\'t work, please try again.')}</div>` : ''}
       <div class="onb-langs">
-        <button class="btn btn-zalo btn-block" data-act="zaloLogin"><b class="zalo-mark">Zalo</b> ${L('Đăng nhập với Zalo', 'Sign in with Zalo')}</button>
+        <button class="btn btn-google btn-block" data-act="googleLogin"><svg class="g-mark" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg> ${L('Đăng nhập với Google', 'Sign in with Google')}</button>
         <button class="btn btn-ghost btn-block" data-act="startDemo">${L('Dùng thử với dữ liệu mẫu', 'Try it with sample data')}</button>
       </div>
-      <p class="tiny muted center">${L('Goldshell chỉ nhận tên và ảnh đại diện Zalo của bạn. Không bao giờ hỏi mật khẩu hay mã OTP ngân hàng.', 'Goldshell only receives your Zalo name and profile picture. It never asks for bank passwords or OTPs.')}</p>
+      <p class="tiny muted center">${L('Goldshell chỉ nhận tên, email và ảnh đại diện Google của bạn. Không bao giờ hỏi mật khẩu hay mã OTP ngân hàng.', 'Goldshell only receives your Google name, email and profile picture. It never asks for bank passwords or OTPs.')}</p>
       <p class="tiny muted center"><a href="/privacy">${L('Chính sách quyền riêng tư', 'Privacy policy')}</a></p>
     </div>`;
   sessionStorage.removeItem('gs.loginError');
@@ -129,7 +129,7 @@ async function groupInviteSheet(gid) {
     const url = await Cloud.inviteLink(gid);
     UI.shareUrl = url; UI.shareText = L(`Vào nhóm “${g.name}” trên Goldshell để chia tiền nhé:`, `Join “${g.name}” on Goldshell to split costs:`);
     setSheet(`<h2 class="sheet-title">${L('Link mời', 'Invite link')}</h2>
-      <p class="muted">${L('Bạn bè mở link, đăng nhập bằng Zalo và chọn tên mình trong nhóm.', 'Friends open the link, sign in with Zalo and pick their name in the group.')}</p>
+      <p class="muted">${L('Bạn bè mở link, đăng nhập bằng Google và chọn tên mình trong nhóm.', 'Friends open the link, sign in with Google and pick their name in the group.')}</p>
       <div class="link-box"><span>${esc(url)}</span><button class="btn btn-sm btn-dark" data-act="copyLink" data-url="${esc(url)}">${L('Sao chép', 'Copy')}</button></div>
       <button class="btn btn-gold btn-block mt12" data-act="shareUrl">${I.link} ${L('Gửi qua Zalo, Messenger…', 'Send via Zalo, Messenger…')}</button>
       <p class="tiny muted mt8">${L('Ai có link đều có thể vào nhóm. Chỉ gửi cho người trong nhóm.', 'Anyone with the link can join. Only send it to group members.')}</p>`);
@@ -186,7 +186,7 @@ async function pushRowHTML() {
 
 /* ---------------- actions ---------------- */
 const ACCOUNT_ACTIONS = {
-  zaloLogin: () => Cloud.startZaloLogin(),
+  googleLogin: () => Cloud.startGoogleLogin().catch(() => toast(L('Chưa mở được trang đăng nhập Google', 'Couldn\'t open Google sign-in'))),
   preLang: d => { try { localStorage.setItem('gs.lang', d.l); } catch (e) { } renderSignIn(); },
   startDemo: () => { try { localStorage.setItem('gs.mode', 'demo'); } catch (e) { } startDemoMode(); },
   leaveDemo: () => { try { localStorage.removeItem('gs.mode'); } catch (e) { } location.reload(); },

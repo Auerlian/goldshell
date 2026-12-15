@@ -1,9 +1,6 @@
 # Minimal Supabase CLI config. Run `supabase link --project-ref <ref>` once; see docs/SETUP.md.
 project_id = "goldshell"
 
-[functions.zalo-auth]
-verify_jwt = false
-
 [functions.confirm]
 verify_jwt = false
 
