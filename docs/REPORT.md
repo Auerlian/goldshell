@@ -272,6 +272,6 @@ This is the intended behaviour: Shelly asks a follow-up question ("Who owes whom
 - **Demo only:** partner offers, the app lock and bank account linking exist only in the demo.
 
 **Engineering and compliance**
-- **Global state:** plain scripts share one global state object. Fine at ~4,000 lines, but harder to grow without modules.
+- **Global state:** plain scripts share one global state object. Fine at ~4,700 lines, but harder to grow without modules.
 - **Thin end-to-end testing:** tests are unit and render tests; there are no browser end-to-end tests and no accessibility audit.
 - **Draft privacy policy:** `privacy.html` needs legal review under Vietnam's personal data decree (Decree 13/2023) before public launch.
