@@ -99,11 +99,11 @@ flowchart LR
 
 | Layer | Files | Size |
 |---|---|---|
-| Screens and controller | `js/ui-*.js`, `js/main.js`, `css/styles.css` | ~2,400 lines |
-| Conversation and parser | `js/chat.js`, `js/nlp.js` | ~750 lines |
+| Screens and controller | `js/ui-*.js`, `js/main.js`, `css/styles.css` | ~2,240 lines |
+| Conversation and parser | `js/chat.js`, `js/nlp.js` | ~700 lines |
 | Finance engine and data model | `js/engine.js`, `js/data.js` | ~480 lines |
-| Cloud layer, VietQR, confirm page | `js/cloud.js`, `js/vietqr.js`, `js/banks.js`, `js/confirm-page.js` | ~640 lines |
-| Backend | `supabase/migrations/*.sql`, 4 Edge Functions | ~650 lines |
+| Cloud layer, VietQR, confirm page | `js/cloud.js`, `js/vietqr.js`, `js/banks.js`, `js/confirm-page.js` | ~600 lines |
+| Backend | `supabase/migrations/*.sql`, 4 Edge Functions | ~640 lines |
 
 ---
 
