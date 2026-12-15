@@ -175,8 +175,8 @@ function recordSettlement(gid, from, to, amount, sim) {
 function groupInfo(gid) {
   const g = findGroup(gid);
   openSheet(`<h2 class="sheet-title">${g.emoji} ${esc(g.name)}</h2>
-    <div class="pick-list">${g.members.map(m => `<div class="pick">${avatar(memberName(g, m.id), 34)}<span>${esc(memberName(g, m.id))}${m.invited ? ` <span class="pill grey">${L('đã mời', 'invited')}</span>` : ''}</span><span class="tiny muted">${m.phone ? esc(m.phone) : ''}</span></div>`).join('')}</div>
-    <div class="field mt16"><label>${L('Thêm bằng số điện thoại', 'Add by phone number')}</label><div class="inline"><input class="inp" id="memName" placeholder="${L('Tên', 'Name')}"><input class="inp" id="memPhone" inputmode="tel" placeholder="09xx xxx xxx"></div></div>
+    <div class="pick-list">${g.members.map(m => `<div class="pick">${avatar(memberName(g, m.id), 34)}<span>${esc(memberName(g, m.id))}${m.invited ? ` <span class="pill grey">${L('đã mời', 'invited')}</span>` : ''}</span><span class="tiny muted">${m.email ? esc(m.email) : ''}</span></div>`).join('')}</div>
+    <div class="field mt16"><label>${L('Thêm bằng email', 'Add by email')}</label><div class="inline"><input class="inp" id="memName" placeholder="${L('Tên', 'Name')}"><input class="inp" id="memEmail" type="email" inputmode="email" placeholder="ten@gmail.com"></div><span class="tiny muted">${L('Bạn ấy sẽ nhận email mời và tự vào nhóm khi đăng nhập Google bằng email này.', 'They get an email invite and join automatically when they sign in with Google using this address.')}</span></div>
     <button class="btn btn-dark btn-block mt8" data-act="addMember" data-gid="${g.id}">${I.plus} ${L('Thêm thành viên', 'Add member')}</button>
     <button class="btn btn-ghost btn-block mt8" data-act="inviteLink" data-gid="${g.id}">${I.link} ${L('Chia sẻ link mời', 'Share invite link')}</button>`);
 }
@@ -204,6 +204,6 @@ function newGroupSheet(name = '', emoji = '👥') {
   openSheet(`<h2 class="sheet-title">${L('Tạo nhóm mới', 'New group')}</h2>
     <div class="field"><label>${L('Tên nhóm', 'Group name')}</label><div class="inline"><input class="inp emoji-inp" id="ngEmoji" value="${emoji}" maxlength="4"><input class="inp" id="ngName" value="${esc(name)}" placeholder="${L('VD: Bạn cùng phòng', 'e.g. Roommates')}"></div></div>
     <div class="field"><label>${L('Thành viên (tên, cách nhau bởi dấu phẩy)', 'Members (names, comma separated)')}</label><input class="inp" id="ngMembers" placeholder="${L('VD: Lan, Tuấn, Vy', 'e.g. Lan, Tuan, Vy')}"></div>
-    <p class="tiny muted">${L('Bạn có thể mời thêm bằng số điện thoại hoặc link sau.', 'You can invite more by phone or link later.')}</p>
+    <p class="tiny muted">${L('Bạn có thể mời thêm bằng email hoặc link sau.', 'You can invite more by email or link later.')}</p>
     <button class="btn btn-gold btn-block mt16" data-act="createGroup">${L('Tạo nhóm', 'Create group')}</button>`);
 }

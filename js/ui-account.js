@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
    Goldshell – signed-in features: sign-in screen, account settings,
-   receiving bank account, phone, import, group join, real confirmation
+   receiving bank account, email, import, group join, real confirmation
    and invite links, VietQR payments, web push and AI consent.
    Demo mode (no account) keeps the original simulated flows.
    ========================================================= */
@@ -28,13 +28,10 @@ function renderSignIn() {
   sessionStorage.removeItem('gs.loginError');
 }
 
-/* ---------------- phone numbers (Vietnam only) ---------------- */
-function normPhone(raw) {
-  let d = String(raw || '').replace(/[^\d+]/g, '');
-  if (d.startsWith('+84')) d = d.slice(3); else if (d.startsWith('84') && d.length === 11) d = d.slice(2); else if (d.startsWith('0')) d = d.slice(1);
-  return /^[35789]\d{8}$/.test(d) ? '+84' + d : null;
-}
-const fmtPhone = p => p ? '0' + p.slice(3, 6) + ' ' + p.slice(6, 9) + ' ' + p.slice(9) : '';
+/* ---------------- email ---------------- */
+const validEmail = e => typeof e === 'string' && e.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+const normEmail = e => String(e || '').trim().toLowerCase();
+const emailError = e => e.code === 'daily_limit' ? L('Hôm nay bạn đã gửi đủ số email cho phép', 'You\'ve reached today\'s email limit') : L('Chưa gửi được email, thử lại sau', 'Couldn\'t send the email, try again later');
 
 /* ---------------- profile: account section ---------------- */
 function bankLabel(b) {
@@ -46,18 +43,12 @@ function accountSection(item) {
   const p = S.profile || {};
   const myBank = { bin: p.bank_bin, account: p.bank_account };
   return `<div class="set-group"><div class="set-title">${L('Tài khoản', 'Account')}</div>
-      ${item('phoneSheet', I.phone, L('Số điện thoại', 'Phone number'), p.phone ? fmtPhone(p.phone) + ' · ' + L('chưa xác minh', 'not verified') : L('Chưa thêm', 'Not added'))}
+      <div class="set-row static"><span class="set-ico">${I.mail}</span><span class="row-main"><b>${L('Email', 'Email')}</b><span class="row-meta">${esc(p.email || '—')} · ${L('từ Google', 'from Google')}</span></span></div>
       ${item('bankSheet', I.qr, L('Tài khoản nhận tiền (VietQR)', 'Receiving account (VietQR)'), bankLabel(myBank) || L('Để bạn bè trả bạn bằng mã QR', 'So friends can pay you by QR'))}
       ${item('signOut', I.back, L('Đăng xuất', 'Sign out'))}
       ${item('signOutAll', I.lock, L('Đăng xuất khỏi mọi thiết bị', 'Sign out of all devices'))}
       <button class="set-row danger" data-act="deleteAccount"><span class="set-ico">${I.trash}</span><span class="row-main"><b>${L('Xoá tài khoản', 'Delete account')}</b><span class="row-meta">${L('Xoá vĩnh viễn tài khoản và dữ liệu', 'Permanently deletes your account and data')}</span></span></button>
     </div>`;
-}
-function phoneSheet() {
-  openSheet(`<h2 class="sheet-title">${L('Số điện thoại', 'Phone number')}</h2>
-    <p class="muted">${L('Dùng để bạn bè nhận ra bạn trong nhóm. Số này chưa được xác minh và không dùng để đăng nhập.', 'Helps friends recognise you in groups. It isn\'t verified and isn\'t used to sign in.')}</p>
-    <div class="field"><input class="inp big-inp" id="phoneInp" inputmode="tel" value="${esc(fmtPhone(S.profile?.phone))}" placeholder="09xx xxx xxx"></div>
-    <button class="btn btn-gold btn-block mt12" data-act="savePhone">${L('Lưu', 'Save')}</button>`);
 }
 function bankFields(b = {}) {
   return `<div class="field"><label>${L('Ngân hàng', 'Bank')}</label><select class="inp" id="bkBin"><option value="">${L('Chọn ngân hàng', 'Choose a bank')}</option>${VN_BANKS.map(([bin, short]) => `<option value="${bin}" ${b.bin === bin ? 'selected' : ''}>${esc(short)}</option>`).join('')}</select></div>
@@ -117,6 +108,7 @@ async function confirmLinkSheet(recId) {
       <p class="muted">${L(`${esc(r.person)} mở link để xác nhận – không cần tài khoản. Link hết hạn sau 30 ngày.`, `${esc(r.person)} opens the link to confirm – no account needed. The link expires in 30 days.`)}</p>
       <div class="link-box"><span>${esc(url)}</span><button class="btn btn-sm btn-dark" data-act="copyLink" data-url="${esc(url)}">${L('Sao chép', 'Copy')}</button></div>
       <button class="btn btn-gold btn-block mt12" data-act="shareUrl">${I.link} ${L('Gửi qua Zalo, Messenger…', 'Send via Zalo, Messenger…')}</button>
+      <div class="field mt16"><label>${L(`Hoặc gửi email cho ${esc(r.person)}`, `Or email ${esc(r.person)}`)}</label><div class="inline"><input class="inp" id="cfEmail" type="email" inputmode="email" autocomplete="email" value="${esc(r.email || '')}" placeholder="ten@gmail.com"><button class="btn btn-dark" data-act="emailConfirm" data-id="${esc(r.id)}">${I.mail}</button></div></div>
       <p class="tiny muted mt8">${L('Khi bạn ấy trả lời, khoản này sẽ tự cập nhật.', 'When they answer, this record updates automatically.')}</p>`);
   } catch (e) {
     setSheet(`<h2 class="sheet-title">${L('Chưa tạo được link', 'Couldn\'t create the link')}</h2><p class="muted">${L('Kiểm tra kết nối mạng rồi thử lại.', 'Check your connection and try again.')}</p>`);
@@ -194,11 +186,12 @@ const ACCOUNT_ACTIONS = {
   signOutAll: () => confirmSheet(L('Đăng xuất khỏi mọi thiết bị?', 'Sign out everywhere?'), L('Mọi thiết bị đang đăng nhập sẽ phải đăng nhập lại.', 'Every signed-in device will need to sign in again.'), () => Cloud.signOut(true)),
   deleteAccount: () => confirmSheet(L('Xoá tài khoản vĩnh viễn?', 'Delete your account permanently?'), L('Mọi khoản nợ, khoản vay, lịch sử và cài đặt sẽ bị xoá. Trong các nhóm, tên bạn được thay bằng “Người dùng đã xoá” để số dư của người khác vẫn đúng. Không thể hoàn tác.', 'All debts, loans, history and settings are deleted. In groups your name is replaced with “Deleted user” so other members\' balances stay correct. This can\'t be undone.'),
     async () => { try { await Cloud.deleteAccount(); } catch (e) { toast(L('Chưa xoá được, thử lại sau', 'Couldn\'t delete, try again later')); } }, true),
-  phoneSheet: () => phoneSheet(),
-  savePhone: async () => {
-    const raw = $('#phoneInp').value.trim(), ph = raw ? normPhone(raw) : '';
-    if (raw && !ph) return toast(L('Số điện thoại Việt Nam chưa đúng', 'That isn\'t a valid Vietnamese mobile number'));
-    try { await Cloud.saveProfile({ phone: ph || null }); closeSheet(); render(); toast(L('Đã lưu', 'Saved')); } catch (e) { toast(L('Chưa lưu được, thử lại', 'Couldn\'t save, try again')); }
+  emailConfirm: async d => {
+    const to = normEmail($('#cfEmail')?.value);
+    if (!validEmail(to)) return toast(L('Email chưa đúng', 'That email doesn\'t look right'));
+    const r = findInf(d.id); if (!r) return;
+    try { await Cloud.emailConfirm(r.id, UI.shareUrl, to); if (r.email !== to) { r.email = to; save(); } toast(L(`Đã gửi email cho ${r.person} ✓`, `Emailed ${r.person} ✓`)); }
+    catch (e) { toast(emailError(e)); }
   },
   bankSheet: () => bankSheet(),
   saveBank: async () => {

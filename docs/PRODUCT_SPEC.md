@@ -128,7 +128,8 @@ Money stored as integer VND (`bigint`), never floats.
 | Partners | None yet | Partner campaigns and lead forms hidden at launch; code kept behind a flag. |
 | Real AI | Yes, if cheap | Free-tier LLM for chat fallback and document reading, with privacy limits (section 8). |
 | Data residency | Not required | Any cloud region; pick Singapore for latency. |
-| Sign-in | Sign in with Google (replaced the earlier Zalo choice) | Free and built into Supabase Auth, so no custom sign-in server code. Phone number stays an optional, unverified profile field. Phone OTP can be linked later if there is budget. |
+| Sign-in | Sign in with Google (replaced the earlier Zalo choice) | Free and built into Supabase Auth, so no custom sign-in server code. Email (verified by Google) replaces the phone number. Phone OTP can be linked later if there is budget. |
+| Email sending | Brevo free plan, sender address verified in Brevo | Free (300 emails a day). Gmail-based senders may land in spam; move to a domain sender later. |
 
 ## 8. Zero-budget constraints
 
@@ -157,7 +158,14 @@ Supabase Auth handles Google OAuth directly:
 3. On the first sign-in, a database trigger copies the Google name and picture into `profiles`.
 4. Email/password sign-up is turned off, so accounts can only be created through Google.
 
-Goldshell receives the user's name, email address and profile picture. The phone number is typed by the user during onboarding, stored as unverified, and used only to match friends and group invites.
+Goldshell receives the user's name, email address and profile picture. **Email replaces the phone number everywhere** (decided after the switch to Google): the user's own email comes from Google and is verified, so nothing is typed during onboarding.
+
+### 8.2 Email
+
+- **Add by email:** group members are added by name and, optionally, email. On sign-in, `claim_email_invites()` attaches any placeholder member with the user's verified email to their account, so they join without an invite link.
+- **Emails sent through Brevo** by the `send-email` function: group invites and debt confirmation links. The content is built on the server from the database, so the function can't be used to send arbitrary mail. Replies go to the sender's own address. Limit: 20 per user per day.
+- **Reminder emails:** the daily `send-reminders` job emails each item at most twice (when it enters the reminder window and on its due date); overdue money owed to the user is emailed on the 1st and 15th. Users can turn reminder emails off.
+- **Not built:** sign-in with an email code. Google is the only sign-in.
 
 Setup needed from the team (free): a Supabase project and a Google Cloud OAuth client (Web application). Optional: a Gemini API key. Steps in `docs/SETUP.md`.
 

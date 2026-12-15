@@ -24,7 +24,7 @@ function boot(live) {
   if (live) vm.runInContext(`var Cloud = { enabled: true, live: true, boot: () => new Promise(() => { }), isNew: false, schedule() { }, demoData: () => null, pushStatus: async () => 'off', saveProfile: async () => { } };`, ctx);
   for (const f of files) vm.runInContext(readFileSync(f, 'utf8'), ctx, { filename: f });
   vm.runInContext(`S = seedState('vi', 'Test'); S.onboarded = true; S.payees = {};
-    if (${live}) { S.profile = { phone: '+84912345678', bank_bin: '970436', bank_account: '0011001234567', bank_name: 'TEST' };
+    if (${live}) { S.profile = { email: 'test@example.com', bank_bin: '970436', bank_account: '0011001234567', bank_name: 'TEST' };
       S.groups[0].members[1].placeholder = true; S.groups[0].members[2].bank = { bin: '970415', account: '1234567890', name: 'B' }; }`, ctx);
   return { run: c => vm.runInContext(c, ctx), sheet: () => nodes['#sheet']?.innerHTML || '' };
 }
@@ -48,7 +48,7 @@ for (const live of [false, true]) {
     if (live) {
       a.run(`startQuickPay({ kind: 'group', gid: '${g}', to: S.groups[0].members[2].id, amount: 50000 })`);
       assert.match(a.sheet(), /<svg[^>]+VietQR/, 'group member with a bank account gets a real QR');
-      a.run(`bankSheet(); phoneSheet(); importSheet(); aiConsentSheet(() => {})`);
+      a.run(`bankSheet(); importSheet(); groupInfo(S.groups[0].id); aiConsentSheet(() => {})`);
       assert.match(a.run(`groupMsg(S.groups[0], S.groups[0].messages.find(m => m.type === 'expense'))`), /exp-card/);
     }
   });

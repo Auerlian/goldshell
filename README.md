@@ -7,7 +7,7 @@ Bilingual (Vietnamese/English) web app for tracking everyday debts, loans and gr
 
 ## Two modes
 
-- **Signed in** (when `js/config.js` is filled in): Google sign-in, cloud sync, real groups and invite links, debt confirmation links, VietQR payment codes, push reminders, Gemini fallback for Shelly and document reading.
+- **Signed in** (when `js/config.js` is filled in): Google sign-in, cloud sync, real groups and invite links, debt confirmation links, VietQR payment codes, push and email reminders, email invites, Gemini fallback for Shelly and document reading.
 - **Demo** ("Try it with sample data", or when `js/config.js` is empty): the original prototype. Data stays in the browser and integrations are simulated and labelled.
 
 ## Demo script (6 journeys)
@@ -32,6 +32,6 @@ Bilingual (Vietnamese/English) web app for tracking everyday debts, loans and gr
 | `confirm.html` | Public page behind debt confirmation links |
 | `sw.js`, `manifest.webmanifest` | Offline app shell and push notifications |
 | `supabase/migrations` | Database schema and row-level security |
-| `supabase/functions` | Edge Functions: `confirm`, `shelly-ai`, `send-reminders`, `delete-account` |
+| `supabase/functions` | Edge Functions: `confirm`, `send-email`, `shelly-ai`, `send-reminders`, `delete-account` |
 | `scripts/` | `setup-supabase.mjs` (one-shot backend setup from `.env`), `deploy.sh` (Cloudflare Pages) |
 | `tests/` | `npm test` (offline) |

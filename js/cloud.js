@@ -104,6 +104,8 @@ const Cloud = (() => {
   }
   async function load() {
     const uid = user.id;
+    // people added to a group by email join it automatically on sign-in (email is verified by Google)
+    await sb.rpc('claim_email_invites').then(check).catch(e => console.warn('[cloud] claim invites', e));
     const [stateRow, records, profile, myMembers] = await Promise.all([
       sb.from('user_state').select('data').eq('user_id', uid).maybeSingle().then(check),
       sb.from('user_records').select('kind,id,data').eq('owner_id', uid).then(check),
@@ -124,7 +126,7 @@ const Cloud = (() => {
     markAllSynced(stateRow ? JSON.stringify(stateBlob()) : '');
     saveCache();
   }
-  const profileFrom = p => ({ phone: p?.phone || '', bank_bin: p?.bank_bin || '', bank_account: p?.bank_account || '', bank_name: p?.bank_name || '' });
+  const profileFrom = p => ({ email: p?.email || user?.email || '', bank_bin: p?.bank_bin || '', bank_account: p?.bank_account || '', bank_name: p?.bank_name || '' });
 
   async function fetchGroups(ids) {
     if (!ids.length) return [];
@@ -155,7 +157,7 @@ const Cloud = (() => {
     return {
       id: g.id, name: g.name, emoji: g.emoji, color: g.color, settleDay: g.settle_day, meId,
       members: members.sort((a, b) => (a.user_id === user.id ? -1 : b.user_id === user.id ? 1 : a.created_at.localeCompare(b.created_at)))
-        .map(m => ({ id: map(m.id), name: m.display_name, phone: m.phone || '', invited: !m.user_id, placeholder: !m.user_id, bank: m.bank_bin && m.bank_account ? { bin: m.bank_bin, account: m.bank_account, name: m.bank_name || '' } : null })),
+        .map(m => ({ id: map(m.id), name: m.display_name, email: m.email || '', invited: !m.user_id, placeholder: !m.user_id, bank: m.bank_bin && m.bank_account ? { bin: m.bank_bin, account: m.bank_account, name: m.bank_name || '' } : null })),
       messages: msgs,
       settlements: msgs.filter(m => m.type === 'settle').map(m => m.s)
     };
@@ -238,7 +240,7 @@ const Cloud = (() => {
     // members: new placeholders; my own name changes
     const prevMembers = new Map((prev?.members || []).map(m => [m.id, m]));
     await ins('group_members', g.members.filter(m => m.id !== 'me' && !prevMembers.has(m.id))
-      .map(m => ({ id: m.id, group_id: g.id, user_id: null, display_name: (m.name || '?').slice(0, 60), phone: m.phone || null, invited: true })));
+      .map(m => ({ id: m.id, group_id: g.id, user_id: null, display_name: (m.name || '?').slice(0, 60), email: m.email || null, invited: true })));
     const me = g.members.find(m => m.id === 'me');
     if (prev && me && prevMembers.get('me')?.name !== me.name) check(await sb.from('group_members').update({ display_name: me.name.slice(0, 60) }).eq('id', g.meId));
     // messages: append-only; only my own messages are created locally
@@ -318,7 +320,7 @@ const Cloud = (() => {
 
   /* ---------------- profile ---------------- */
   async function saveProfile(fields) {
-    const allowed = ['display_name', 'phone', 'bank_bin', 'bank_account', 'bank_name'];
+    const allowed = ['display_name', 'bank_bin', 'bank_account', 'bank_name'];
     const row = Object.fromEntries(Object.entries(fields).filter(([k]) => allowed.includes(k)));
     row.updated_at = new Date().toISOString();
     check(await sb.from('profiles').update(row).eq('id', user.id));
@@ -372,6 +374,10 @@ const Cloud = (() => {
     if (!code) throw new Error('not_a_member');
     return `${sitePath()}/?join=${code}`;
   }
+  /** Email a placeholder group member their invite (content is built on the server). */
+  async function emailInvite(gid, memberId) { await flush(); return fnCall('send-email', { type: 'invite', group_id: gid, member_id: memberId }); }
+  /** Email a debt confirmation link that this user created. */
+  const emailConfirm = (recordId, link, to) => fnCall('send-email', { type: 'confirm', record_id: recordId, link, to });
   const previewJoin = code => sb.rpc('preview_group', { code }).then(check);
   async function joinGroup(code, claimId, name) {
     const gid = check(await sb.rpc('join_group', { code, claim_member_id: claimId || null, new_name: name || null }));
@@ -406,11 +412,11 @@ const Cloud = (() => {
   }
 
   /* ---------------- AI (Gemini via the shelly-ai Edge Function) ---------------- */
-  /** Replace known contact names and phone numbers before text leaves the device. */
+  /** Replace known contact names, emails and phone numbers before text leaves the device. */
   function mask(text) {
     const names = [...new Set([...S.informal.map(r => r.person), ...S.groups.flatMap(g => g.members.filter(m => m.id !== 'me').map(m => m.name))])]
       .filter(n => n && n.length >= 2).sort((a, b) => b.length - a.length);
-    const map = {}; let out = text.replace(/(\+?84|0)[\s.-]?\d{2,3}[\s.-]?\d{3}[\s.-]?\d{3,4}/g, '[SĐT]');
+    const map = {}; let out = text.replace(/[^@\s]+@[^@\s]+\.[^@\s]+/g, '[email]').replace(/(\+?84|0)[\s.-]?\d{2,3}[\s.-]?\d{3}[\s.-]?\d{3,4}/g, '[SĐT]');
     names.forEach((n, i) => {
       const re = new RegExp(`(^|[^\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[^\\p{L}]|$)`, 'giu');
       if (re.test(out)) { const tag = `Người${i + 1}`; map[tag] = n; out = out.replace(re, `$1${tag}`); }
@@ -442,7 +448,7 @@ const Cloud = (() => {
 
   return {
     enabled, boot, startGoogleLogin, signOut, deleteAccount, schedule, flush, refreshAll,
-    saveProfile, demoData, importDemo, confirmLink, inviteLink, previewJoin, joinGroup,
+    saveProfile, demoData, importDemo, confirmLink, inviteLink, previewJoin, joinGroup, emailInvite, emailConfirm,
     pushSupported, pushStatus, enablePush, disablePush, aiParse, aiExtract,
     get live() { return live; }, get isNew() { return isNew; }, get userId() { return user?.id; }, DEMO_STORE
   };

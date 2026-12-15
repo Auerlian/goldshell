@@ -4,6 +4,7 @@
 // Required in .env:  SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_DB_PASSWORD,
 //                    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 // Optional in .env:  GEMINI_API_KEY (enables Shelly's AI), PUSH_CONTACT_EMAIL (enables push reminders),
+//                    BREVO_API_KEY + EMAIL_FROM (enables invite, confirmation and reminder emails),
 //                    SITE_URL (default https://goldshell.pages.dev)
 // Generated into .env if missing: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET
 //
@@ -87,7 +88,9 @@ await api('PATCH', `/projects/${REF}/config/auth`, {
 });
 
 step('Setting function secrets');
-const secrets = { CRON_SECRET: env.CRON_SECRET, ALLOWED_ORIGINS: `${SITE},http://localhost:5173` };
+const secrets = { CRON_SECRET: env.CRON_SECRET, ALLOWED_ORIGINS: `${SITE},http://localhost:5173`, SITE_URL: SITE };
+const emailOn = !!(env.BREVO_API_KEY && env.EMAIL_FROM);
+if (emailOn) Object.assign(secrets, { BREVO_API_KEY: env.BREVO_API_KEY, EMAIL_FROM: env.EMAIL_FROM });
 if (env.GEMINI_API_KEY) secrets.GEMINI_API_KEY = env.GEMINI_API_KEY;
 if (pushOn) Object.assign(secrets, { VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY: env.VAPID_PRIVATE_KEY, VAPID_SUBJECT: `mailto:${env.PUSH_CONTACT_EMAIL}` });
 const dir = mkdtempSync(join(tmpdir(), 'gs-')), file = join(dir, 'secrets.env');
@@ -96,12 +99,12 @@ try { sh(['secrets', 'set', '--project-ref', REF, '--env-file', file]); } finall
 console.log(`  set: ${Object.keys(secrets).join(', ')}`);
 
 step('Deploying functions');
-for (const [fn, noJwt] of [['confirm', true], ['send-reminders', true], ['shelly-ai', false], ['delete-account', false]]) {
+for (const [fn, noJwt] of [['confirm', true], ['send-reminders', true], ['shelly-ai', false], ['send-email', false], ['delete-account', false]]) {
   sh(['functions', 'deploy', fn, '--project-ref', REF, '--use-api', ...(noJwt ? ['--no-verify-jwt'] : [])]);
   console.log(`  deployed ${fn}`);
 }
 
-if (pushOn) {
+if (pushOn || emailOn) {
   step('Scheduling daily reminders (08:00 Vietnam time)');
   const q = s => `'${String(s).replace(/'/g, "''")}'`;
   await api('POST', `/projects/${REF}/database/query`, { query: `
@@ -114,7 +117,7 @@ if (pushOn) {
         headers := jsonb_build_object('Authorization', ${q('Bearer ' + env.CRON_SECRET)}, 'Content-Type', 'application/json'),
         body := '{}'::jsonb);
     $cron$);` });
-} else console.log('\n• Push reminders skipped (add PUSH_CONTACT_EMAIL to .env to enable)');
+} else console.log('\n• Reminders skipped (add PUSH_CONTACT_EMAIL and/or BREVO_API_KEY + EMAIL_FROM to .env)');
 
 step('Writing public values into js/config.js');
 const keys = await api('GET', `/projects/${REF}/api-keys?reveal=false`);
@@ -127,5 +130,5 @@ setCfg('SUPABASE_URL', SUPABASE_URL); setCfg('SUPABASE_ANON_KEY', anon); setCfg(
 if (pushOn) setCfg('VAPID_PUBLIC_KEY', env.VAPID_PUBLIC_KEY);
 writeFileSync(cfgPath, cfg);
 
-console.log(`\n✔ Supabase is set up. Shelly AI: ${env.GEMINI_API_KEY ? 'on' : 'off (no GEMINI_API_KEY)'} · Push reminders: ${pushOn ? 'on' : 'off'}`);
+console.log(`\n✔ Supabase is set up. Shelly AI: ${env.GEMINI_API_KEY ? 'on' : 'off (no GEMINI_API_KEY)'} · Push: ${pushOn ? 'on' : 'off'} · Email: ${emailOn ? 'on' : 'off (needs BREVO_API_KEY and EMAIL_FROM)'}`);
 console.log('  Next: run `npm run deploy` to publish the updated js/config.js.');

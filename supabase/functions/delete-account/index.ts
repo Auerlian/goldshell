@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
 
   const db = admin();
   const { error: mErr } = await db.from("group_members")
-    .update({ display_name: "Deleted user", phone: null, bank_bin: null, bank_account: null, bank_name: null })
+    .update({ display_name: "Deleted user", email: null, bank_bin: null, bank_account: null, bank_name: null })
     .eq("user_id", user.id);
   if (mErr) return json(req, { error: "anonymise_failed" }, 500);
 

@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     return json(req, { ok: true, response: link.response ?? action });
   }
 
-  // Only what the friend needs to see. No other records, no owner phone.
+  // Only what the friend needs to see. No other records, no owner email.
   return json(req, {
     ownerName: owner?.display_name || null,
     dir: r.dir,                  // "in": the friend owes the owner; "out": the owner owes the friend

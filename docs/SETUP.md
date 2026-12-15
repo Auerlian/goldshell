@@ -29,6 +29,11 @@ All secrets go in `/Users/lapslie/Downloads/goldshell/.env`. Git ignores it and 
 
 - **Shelly AI:** Google AI Studio (aistudio.google.com) → Get API key → `GEMINI_API_KEY=`. Without it, Shelly uses the rules only.
 - **Push reminders:** `PUSH_CONTACT_EMAIL=` an address sent to browser push services as a contact. The script generates the push keys.
+- **Email (Brevo):** group invites, debt confirmation links and reminder emails.
+  - `BREVO_API_KEY=` from Brevo → SMTP & API → API Keys.
+  - `EMAIL_FROM=` a sender address verified in Brevo (Senders, Domains & Dedicated IPs → Senders → add, then click the link Brevo emails you).
+  - Brevo → Security → **Authorised IPs**: turn off IP blocking. Supabase functions don't send from fixed IP addresses, so an IP allowlist blocks every email.
+  - Each user can send up to 20 emails a day (`EMAIL_DAILY_LIMIT`). Mail from a Gmail address sent through Brevo may land in spam; a sender on your own domain fixes that.
 
 ## 4. Run the setup
 
@@ -40,8 +45,8 @@ npm run deploy           # publish the site with the new config
 The script is safe to re-run. It:
 - applies `supabase/migrations` (tables, row-level security, the trigger that creates profiles);
 - turns Google sign-in on and email/password sign-in off, and sets the allowed redirect URLs;
-- stores secrets for the Edge Functions (`GEMINI_API_KEY`, push keys, `CRON_SECRET`, `ALLOWED_ORIGINS`);
-- deploys `confirm`, `send-reminders`, `shelly-ai`, `delete-account`;
+- stores secrets for the Edge Functions (`GEMINI_API_KEY`, push keys, `BREVO_API_KEY`, `EMAIL_FROM`, `CRON_SECRET`, `ALLOWED_ORIGINS`, `SITE_URL`);
+- deploys `confirm`, `send-reminders`, `shelly-ai`, `send-email`, `delete-account`;
 - schedules reminders daily at 01:00 UTC (08:00 in Vietnam) with `pg_cron`;
 - writes `SUPABASE_URL`, the public anon key, `SITE_URL` and the push public key into `js/config.js`.
 

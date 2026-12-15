@@ -125,17 +125,18 @@ const A = {
   },
   groupInfo: d => groupInfo(d.id),
   addMember: d => {
-    const g = findGroup(d.gid), n = $('#memName').value.trim(), ph = $('#memPhone').value.trim();
+    const g = findGroup(d.gid), n = $('#memName').value.trim(), em = normEmail($('#memEmail').value);
     if (!n) return toast(L('Nhập tên', 'Enter a name'));
-    g.members.push({ id: uid('m'), name: n, phone: ph, invited: true });
-    if (isLive()) {
-      // phone numbers stay out of the shared group feed
-      g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Đã thêm ${n}`, `Added ${n}`) });
-      afterChange(); groupInfo(g.id); toast(L(`Đã thêm ${n}. Gửi link mời để bạn ấy vào nhóm.`, `Added ${n}. Send the invite link so they can join.`));
-      return;
-    }
-    g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Đã mời ${n}${ph ? ' (' + ph + ')' : ''}`, `Invited ${n}${ph ? ' (' + ph + ')' : ''}`) });
-    afterChange(); groupInfo(g.id); toast(L(`Đã gửi lời mời tới ${n} (mô phỏng SMS)`, `Invite sent to ${n} (simulated SMS)`));
+    if (em && !validEmail(em)) return toast(L('Email chưa đúng', 'That email doesn\'t look right'));
+    if (em && g.members.some(m => m.email === em)) return toast(L('Email này đã có trong nhóm', 'That email is already in the group'));
+    const m = { id: uid('m'), name: n, email: em, invited: true, placeholder: true };
+    g.members.push(m);
+    // emails stay out of the shared group feed
+    g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Đã thêm ${n}`, `Added ${n}`) });
+    afterChange(); groupInfo(g.id);
+    if (!isLive()) return toast(em ? L(`Đã gửi email mời ${n} (mô phỏng)`, `Invite emailed to ${n} (simulated)`) : L(`Đã thêm ${n}`, `Added ${n}`));
+    if (!em) return toast(L(`Đã thêm ${n}. Gửi link mời để bạn ấy vào nhóm.`, `Added ${n}. Send the invite link so they can join.`));
+    Cloud.emailInvite(g.id, m.id).then(() => toast(L(`Đã gửi email mời ${n} ✓`, `Invite emailed to ${n} ✓`)), e => toast(emailError(e)));
   },
   inviteLink: d => { if (!isLive()) return inviteSheet(d.gid || null, null); if (d.gid) return groupInviteSheet(d.gid); shareOrCopy(GS_CONFIG.SITE_URL || location.origin, L('Mình dùng Goldshell để ghi nợ và chia tiền nhóm, thử nhé:', 'I use Goldshell to track debts and split costs, try it:')); },
   settle: d => openSettle(d.id),
@@ -240,11 +241,9 @@ const A = {
   /* onboarding */
   onbLang: d => { S.lang = d.l; UI.onb = 2; save(); render(); setTimeout(() => $('#onbName')?.focus(), 200); },
   onbDone: () => {
-    const raw = ($('#onbPhone')?.value || '').trim(), ph = raw ? normPhone(raw) : '';
-    if (raw && !ph) return toast(L('Số điện thoại Việt Nam chưa đúng', 'That isn\'t a valid Vietnamese mobile number'));
     S.user.name = ($('#onbName')?.value || '').trim(); syncMeName(); S.onboarded = true; save(); render();
     toast(L('Chào mừng tới Goldshell 🐢', 'Welcome to Goldshell 🐢'));
-    if (isLive()) { Cloud.saveProfile({ display_name: S.user.name, ...(ph ? { phone: ph } : {}) }).catch(() => { }); afterBoot(); }
+    if (isLive()) { Cloud.saveProfile({ display_name: S.user.name }).catch(() => { }); afterBoot(); }
   },
   onbSkip: () => { S.onboarded = true; save(); render(); if (isLive()) afterBoot(); }
 };

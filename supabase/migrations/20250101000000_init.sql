@@ -10,7 +10,7 @@ create table public.profiles (
   id           uuid primary key references auth.users (id) on delete cascade,
   display_name text not null default '',
   avatar_url   text,
-  phone        text,                       -- typed by the user, NOT verified
+  email        text,                       -- from Google (verified by Google), copied by the trigger
   bank_bin     text,                       -- receiving account, for VietQR
   bank_account text,
   bank_name    text,                       -- account holder name
@@ -22,15 +22,16 @@ create policy "profiles: read own" on public.profiles for select using (id = aut
 create policy "profiles: update own" on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
 -- Rows are created only by the trigger; users may edit these columns of their own row.
 revoke insert, update on public.profiles from anon, authenticated;
-grant update (display_name, avatar_url, phone, bank_bin, bank_account, bank_name, updated_at) on public.profiles to authenticated;
+grant update (display_name, avatar_url, bank_bin, bank_account, bank_name, updated_at) on public.profiles to authenticated;
 
 -- Google sign-in (Supabase Auth) creates the auth.users row; copy name and picture into a profile.
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, display_name, avatar_url)
+  insert into public.profiles (id, email, display_name, avatar_url)
   values (
     new.id,
+    lower(new.email),
     left(coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', ''), 60),
     coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture')
   )
@@ -105,7 +106,7 @@ create table public.group_members (
   group_id     text not null references public.groups (id) on delete cascade,
   user_id      uuid references auth.users (id) on delete set null,   -- null = placeholder (not joined yet)
   display_name text not null check (length(display_name) between 1 and 60),
-  phone        text,
+  email        text check (email is null or email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),   -- lets the person be matched when they sign in
   bank_bin     text,
   bank_account text,
   bank_name    text,
@@ -114,6 +115,7 @@ create table public.group_members (
   unique (group_id, user_id)
 );
 create index group_members_user on public.group_members (user_id);
+create index group_members_email on public.group_members (lower(email)) where user_id is null;
 
 create table public.group_messages (
   id         text primary key check (length(id) between 3 and 80),
@@ -166,7 +168,7 @@ create policy "members: update own or placeholder" on public.group_members for u
   public.is_group_member(group_id) and (user_id = auth.uid() or user_id is null)
 );
 revoke update on public.group_members from anon, authenticated;
-grant update (display_name, phone, bank_bin, bank_account, bank_name, invited) on public.group_members to authenticated;
+grant update (display_name, email, bank_bin, bank_account, bank_name, invited) on public.group_members to authenticated;
 
 alter table public.group_messages enable row level security;
 create policy "messages: members read" on public.group_messages for select using (public.is_group_member(group_id));
@@ -218,6 +220,27 @@ begin
     values ('msg_' || gen_random_uuid(), g.id, mid, 'sys',
             jsonb_build_object('text', jsonb_build_object('vi', 'Một thành viên đã tham gia nhóm', 'en', 'A member joined the group')));
   return g.id;
+end $$;
+
+-- Called by the app after sign-in: placeholder members added with this user's (Google-verified) email
+-- become this user, so people added by email join automatically without an invite link.
+create or replace function public.claim_email_invites()
+returns int language plpgsql security definer set search_path = public as $$
+declare me_email text := lower(auth.jwt() ->> 'email'); n int := 0; r record;
+begin
+  if auth.uid() is null or me_email is null or coalesce((auth.jwt() -> 'user_metadata' ->> 'email_verified')::boolean, true) is false then return 0; end if;
+  for r in
+    select m.id, m.group_id from group_members m
+    where m.user_id is null and lower(m.email) = me_email
+      and not exists (select 1 from group_members x where x.group_id = m.group_id and x.user_id = auth.uid())
+  loop
+    update group_members set user_id = auth.uid(), invited = false where id = r.id and user_id is null;
+    insert into group_messages (id, group_id, author_id, type, body)
+      values ('msg_' || gen_random_uuid(), r.group_id, r.id, 'sys',
+              jsonb_build_object('text', jsonb_build_object('vi', 'Một thành viên đã tham gia nhóm', 'en', 'A member joined the group')));
+    n := n + 1;
+  end loop;
+  return n;
 end $$;
 
 -- Preview a group before joining (name + unclaimed placeholder members only).
@@ -272,6 +295,29 @@ begin
   return n <= max_per_day;
 end $$;
 revoke execute on function public.ai_usage_bump(uuid, int) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Email usage counter (enforced by the send-email Edge Function)
+-- ---------------------------------------------------------------------------
+create table public.email_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day     date not null default current_date,
+  count   int not null default 0,
+  primary key (user_id, day)
+);
+alter table public.email_usage enable row level security;
+create policy "email_usage: read own" on public.email_usage for select using (user_id = auth.uid());
+
+create or replace function public.email_usage_bump(uid uuid, max_per_day int)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  insert into email_usage (user_id, day, count) values (uid, current_date, 1)
+    on conflict (user_id, day) do update set count = email_usage.count + 1
+    returning count into n;
+  return n <= max_per_day;
+end $$;
+revoke execute on function public.email_usage_bump(uuid, int) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Realtime: clients subscribe to these tables (RLS applies)

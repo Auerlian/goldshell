@@ -83,6 +83,7 @@ const I = {
   umbrella: ic('<path d="M3.5 12a8.5 8.5 0 0 1 17 0z"/><path d="M12 12v6a2 2 0 0 1-4 0M12 3.5V2.5"/>'),
   flag: ic('<path d="M5.5 21V4M5.5 4.5h11l-2 4 2 4h-11"/>'),
   chat: ic('<path d="M5 17.5 4 21l4-2a9 9 0 1 0-3-1.5z"/>'),
+  mail: ic('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>'),
   phone: ic('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>'),
   doc: ic('<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M14 3.5V8h4M9.5 12.5h5M9.5 16h5"/>'),
   image: ic('<rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l4.5-4 3.5 3 2.5-2 3.5 3"/>'),

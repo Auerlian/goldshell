@@ -10,5 +10,8 @@ verify_jwt = false   # protected by CRON_SECRET instead
 [functions.shelly-ai]
 verify_jwt = true
 
+[functions.send-email]
+verify_jwt = true
+
 [functions.delete-account]
 verify_jwt = true
