@@ -128,7 +128,8 @@ const NLP = (() => {
     const tm = term(text); if (tm) out.term = tm;
     const pd = payDay(text); if (pd) out.payDay = pd;
     const f = fee(text); if (f != null) out.prepayFee = f;
-    if (!out.kind && /the tin dung|credit card/.test(n)) out.kind = 'card';
+    // an explicit "credit card" beats the lender's default type (TPBank is a bank, but this debt is a card)
+    if (/the tin dung|credit card/.test(n)) out.kind = 'card';
     if (!out.kind && /tra gop|installment|paylater/.test(n)) out.kind = 'bnpl';
     return out;
   }

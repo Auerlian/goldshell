@@ -24,3 +24,8 @@ test('bank loan from the demo script', () => {
 test('unrelated text is unknown (goes to the AI fallback when signed in)', () => {
   assert.equal(N.intent('xyz abc'), 'unknown');
 });
+test('credit card at a bank is a card, not a bank loan (regression)', () => {
+  const l = N.parseLoan('thẻ tín dụng TPBank còn nợ 12 triệu');
+  assert.equal(l.provider, 'TPBank'); assert.equal(l.kind, 'card'); assert.equal(l.balance, 12e6);
+  assert.equal(N.parseLoan('Vay TPBank 50 triệu').kind, 'bank');
+});
