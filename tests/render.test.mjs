@@ -20,7 +20,7 @@ function boot(live) {
   });
   ctx.globalThis = ctx;
   const files = ['js/config.js', 'vendor/qrcode-generator-1.5.2.js', 'js/core.js', 'js/engine.js', 'js/data.js', 'js/visual.js', 'js/nlp.js', 'js/banks.js', 'js/vietqr.js',
-    live ? null : 'js/cloud.js', 'js/chat.js', 'js/ui-home.js', 'js/ui-wallet.js', 'js/ui-groups.js', 'js/ui-other.js', 'js/ui-account.js', 'js/main.js'].filter(Boolean);
+    live ? null : 'js/cloud.js', 'js/chat.js', 'js/ui-home.js', 'js/ui-wallet.js', 'js/ui-groups.js', 'js/ui-other.js', 'js/products.js', 'js/ui-products.js', 'js/ui-account.js', 'js/main.js'].filter(Boolean);
   if (live) vm.runInContext(`var Cloud = { enabled: true, live: true, boot: () => new Promise(() => { }), isNew: false, schedule() { }, demoData: () => null, pushStatus: async () => 'off', saveProfile: async () => { } };`, ctx);
   for (const f of files) vm.runInContext(readFileSync(f, 'utf8'), ctx, { filename: f });
   vm.runInContext(`S = seedState('vi', 'Test'); S.onboarded = true; S.payees = {};
@@ -37,6 +37,10 @@ for (const live of [false, true]) {
       for (const t of ['home', 'notifs', 'wallet', 'groups', 'profile']) assert.ok(a.run(`TABS.${t}()`).length > 100, t);
       a.run(`SCREENS.chat(); SCREENS.agg({ tab: 'in' }); SCREENS.agg({ tab: 'out' }); SCREENS.loan({ id: S.loans[0].id }); SCREENS.planner({}); SCREENS.stress({}); SCREENS.campaign({ id: 'c_saomai' })`);
       a.run(`S.groups.forEach(g => SCREENS.group({ id: g.id }))`);
+      assert.equal((a.run(`SCREENS.library({})`).match(/class="gsc-card"/g) || []).length, 6, 'library shows 6 cards');
+      assert.match(a.run(`TABS.home()`), /gsc-scroll/, 'home shows the library strip');
+      assert.doesNotMatch(a.run(`campaignCarousel()`), /SaoMai|Lotus|Bamboo/, 'carousel only has Goldshell campaigns');
+      a.run(`UI.cmp = ['tcb-everyday', 'acb-visa-gold']; compareSheet(); UI.cmp = []`);
       a.run(`render(); profileSheet(); aboutSheet(); privacySheet(); notifPrefsSheet(); recordSheet(S.informal[0].id); remindSheet(S.informal[0].id); openSettle(S.groups[0].id); groupInfo(S.groups[0].id); addLoanSheet()`);
       a.run(`S.onboarded = false; UI.onb = 2; renderOnboarding(); S.onboarded = true; renderSignIn()`);
     }

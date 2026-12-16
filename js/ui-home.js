@@ -35,6 +35,7 @@ function homeTab() {
     </div>
 
     ${campaignCarousel()}
+    ${productStrip()}
 
     <section class="card cream chat-card">
       <div class="cc-head">${shelly(40, 'wink')}<div class="bubble-sm">${esc(tx(q))}</div></div>
@@ -73,8 +74,9 @@ function homeTab() {
 }
 
 function campaignCarousel() {
-  // signed-in: partner campaigns stay hidden until there are real partners
-  const list = CAMPAIGNS.filter(c => c.own || (!isLive() && S.prefs.offers));
+  // Only Goldshell's own campaigns (Tết) live here. Bank products are an informational
+  // library shown separately below (productStrip), never mixed with campaigns.
+  const list = CAMPAIGNS.filter(c => c.own);
   return `<div class="carousel" aria-label="${L('Chương trình', 'Programmes')}">${list.map(c => `
     <button class="camp" style="background:${c.bg}" data-act="${c.own ? 'tetPlan' : 'push'}" data-screen="campaign" data-id="${c.id}">
       <span class="camp-top"><span class="camp-partner">${c.own ? '' : `<i style="background:${c.accent}"></i>${esc(c.partner)}`}</span>${c.own ? `<span class="tag-own">Goldshell</span>` : `<span class="tag-sp">${L('Tài trợ', 'Sponsored')}</span>`}</span>

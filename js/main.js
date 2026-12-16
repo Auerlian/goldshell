@@ -4,7 +4,7 @@
    ========================================================= */
 
 const TABS = { home: homeTab, notifs: notifsTab, wallet: walletTab, groups: groupsTab, profile: profileTab };
-const SCREENS = { chat: chatScreen, agg: aggScreen, loan: loanScreen, planner: plannerScreen, stress: stressScreen, group: groupScreen, campaign: campaignScreen };
+const SCREENS = { library: libraryScreen, chat: chatScreen, agg: aggScreen, loan: loanScreen, planner: plannerScreen, stress: stressScreen, group: groupScreen, campaign: campaignScreen };
 
 function navHTML() {
   const unread = notifList().filter(n => !S.read[n.key]).length;
@@ -259,7 +259,7 @@ function confirmSheet(title, body, onYes, danger) {
   openSheet(`<h2 class="sheet-title">${title}</h2><p class="muted">${body}</p><div class="row-btns mt16"><button class="btn btn-ghost" data-act="closeSheet">${L('Huỷ', 'Cancel')}</button><button class="btn ${danger ? 'btn-danger' : 'btn-dark'}" data-act="confirmYes">${L('Đồng ý', 'Confirm')}</button></div>`);
 }
 A.confirmYes = () => { const f = UI.confirmYes; UI.confirmYes = null; closeSheet(); if (f) f(); };
-Object.assign(A, ACCOUNT_ACTIONS);
+Object.assign(A, ACCOUNT_ACTIONS, PRODUCT_ACTIONS);
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', e => {
@@ -345,6 +345,7 @@ function afterBoot() {
   if (Cloud.isNew && Cloud.demoData()) importSheet();
 }
 (async function init() {
+  Products.refresh()?.then(changed => { if (changed && S) render(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   if (!Cloud.enabled) return startDemoMode();
   const mode = await Cloud.boot();

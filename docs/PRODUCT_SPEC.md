@@ -169,6 +169,17 @@ Goldshell receives the user's name, email address and profile picture. **Email r
 
 Setup needed from the team (free): a Supabase project and a Google Cloud OAuth client (Web application). Optional: a Gemini API key. Steps in `docs/SETUP.md`.
 
+### 8.3 Credit card library (informational)
+
+- **Home:** the carousel shows only Goldshell's own campaigns (the Tết card, unchanged). Below it, a horizontal strip of bank credit cards and a *View all* link to the full library screen (2-column grid, user-controlled sort by fee, FX fee or bank).
+- **Products:** 6 real credit cards (Techcombank Everyday, Spark, Style, Visa Signature; ACB Visa Platinum, Visa Gold). Figures were checked on 16 Dec 2026 against the banks' official product pages and Techcombank's published fee schedule. Values the banks don't publish on those pages (ACB's foreign transaction fee; Techcombank Everyday and Style card tiers; Techcombank eligibility) are left empty and shown as "Not published".
+- **No partnership:** every product has `sponsored = false` and no affiliate link; links go to the bank's official page. A database check requires `sponsored = true` before an affiliate link can be set. Sponsored items (none today) respect the *Partner offers* preference.
+- **Same for everyone:** no ranking or filtering by personal data.
+- **Artwork:** illustrative Goldshell designs, not the banks' card images (reuse permission not obtained).
+- **Managed in Supabase:** table `products` (public read of active rows only). Edit, reorder (`sort_order`), hide (`active = false`) in the Supabase Table Editor; changes appear on the next app load with no deploy. `npm run seed:products` re-seeds from `js/products.js`, which is also the offline fallback.
+- **Interactions:** tap or Enter flips the card (3D, 420 ms, reduced-motion aware); bank links and compare checkboxes never flip it; compare 2–4 cards side by side.
+- **Before launch:** legal review of wording, and re-check figures (banks change fees and promotions often).
+
 ## 9. Open questions for the team
 
 1. Who owns legal review (privacy policy, Decree 13 compliance)?
