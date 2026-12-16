@@ -40,7 +40,7 @@ function walletTab() {
   const debtFree = rec?.debtFree || (() => { const m = Math.max(0, ...ls.map(l => Engine.remMonths(l))); return isFinite(m) && m > 0 ? addMonths(todayISO(), m) : null; })();
   const nexts = outgoingItems().filter(i => i.kind === 'loan').slice(0, 3);
   return `<div class="scr">
-    <header class="top"><h1 class="title">${L('Ví vay thông minh', 'Smart Loan Wallet')}</h1><button class="icon-btn gold" data-act="addLoan" aria-label="${L('Thêm khoản vay', 'Add loan')}">${I.plus}</button></header>
+    <header class="top"><h1 class="title">${L('Ví vay thông minh', 'Smart Loan Wallet')}</h1><div class="row-flex">${bellBtn()}<button class="icon-btn gold" data-act="addLoan" aria-label="${L('Thêm khoản vay', 'Add loan')}">${I.plus}</button></div></header>
 
     <section class="card dark hero">
       <div class="hero-row">

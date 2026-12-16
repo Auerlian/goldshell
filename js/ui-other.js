@@ -48,7 +48,7 @@ function notifList() {
   }
   return out;
 }
-function notifsTab() {
+function notifsScreen() {
   const list = notifList();
   const todo = list.filter(n => !n.event), feed = list.filter(n => n.event).sort((a, b) => b.ts - a.ts);
   const card = n => `<div class="notif ${S.read[n.key] ? 'read' : ''}">
@@ -57,8 +57,8 @@ function notifsTab() {
       ${n.event ? `<div class="tiny muted">${timeAgo(n.ts)}</div>` : ''}
       ${n.actions.length ? `<div class="n-acts">${n.actions.map(([act, label, args, style]) => `<button class="btn btn-xs ${style === 'gold' ? 'btn-gold' : 'btn-ghost'}" data-act="${act}" ${Object.entries(args).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')} data-nkey="${n.key}">${label}</button>`).join('')}</div>` : ''}
     </div></div>`;
-  return `<div class="scr">
-    <header class="top"><h1 class="title">${L('Thông báo', 'Notifications')}</h1><div class="row-flex"><button class="link" data-act="readAll">${L('Đọc hết', 'Mark all read')}</button><button class="icon-btn" data-act="notifPrefs" aria-label="${L('Cài đặt thông báo', 'Notification settings')}">${I.gear}</button></div></header>
+  return `<div class="layer-head"><button class="icon-btn" data-act="back" aria-label="${L('Quay lại', 'Back')}">${I.back}</button><h2>${L('Thông báo', 'Notifications')}</h2><div class="row-flex"><button class="link" data-act="readAll">${L('Đọc hết', 'Mark all read')}</button><button class="icon-btn" data-act="notifPrefs" aria-label="${L('Cài đặt thông báo', 'Notification settings')}">${I.gear}</button></div></div>
+    <div class="layer-body">
     ${todo.length ? `<div class="sec-head"><h2>${L('Cần làm', 'To do')} <span class="count">${todo.length}</span></h2></div><div class="notif-list">${todo.map(card).join('')}</div>`
       : `<div class="card cream center-col">${shelly(90, 'celebrate')}<b>${L('Không có gì cần làm. Tuyệt!', 'Nothing to do. Nice!')}</b></div>`}
     <div class="sec-head mt16"><h2>${L('Gần đây', 'Recent')}</h2></div>
@@ -215,7 +215,7 @@ function profileTab() {
   const unlocked = ACHIEVEMENTS.filter(a => S.unlocked.includes(a.id));
   const item = (act, ico, label, sub, extra = '') => `<button class="set-row" data-act="${act}" ${extra}><span class="set-ico">${ico}</span><span class="row-main"><b>${label}</b>${sub ? `<span class="row-meta">${sub}</span>` : ''}</span>${I.right}</button>`;
   return `<div class="scr">
-    <header class="top"><h1 class="title">${L('Cá nhân', 'Profile')}</h1></header>
+    <header class="top"><h1 class="title">${L('Cá nhân', 'Profile')}</h1>${bellBtn()}</header>
     <section class="card profile-card" data-act="editProfile">
       <span class="pf-photo">${u.photo ? `<img src="${u.photo}" alt="">` : shelly(56, 'happy')}</span>
       <span class="row-main"><b class="pf-name">${esc(u.name || L('Bạn', 'You'))}</b><span class="row-meta">${u.age ? L(`${u.age} tuổi`, `Age ${u.age}`) + ' · ' : ''}${L('Sửa hồ sơ', 'Edit profile')}</span></span>${I.edit}

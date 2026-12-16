@@ -3,13 +3,18 @@
    Goldshell – app controller: rendering, navigation, actions
    ========================================================= */
 
-const TABS = { home: homeTab, notifs: notifsTab, wallet: walletTab, groups: groupsTab, profile: profileTab };
-const SCREENS = { library: libraryScreen, chat: chatScreen, agg: aggScreen, loan: loanScreen, planner: plannerScreen, stress: stressScreen, group: groupScreen, campaign: campaignScreen };
+const TABS = { home: homeTab, wallet: walletTab, groups: groupsTab, profile: profileTab };
+const SCREENS = { notifs: notifsScreen, library: libraryScreen, chat: chatScreen, agg: aggScreen, loan: loanScreen, planner: plannerScreen, stress: stressScreen, group: groupScreen, campaign: campaignScreen };
 
+/** Bell in the top-right corner of every tab; opens the notifications screen. */
+function bellBtn() {
+  const unread = notifList().filter(n => !S.read[n.key]).length;
+  return `<button class="icon-btn" data-act="push" data-screen="notifs" aria-label="${L('Thông báo', 'Notifications')}${unread ? ` (${unread})` : ''}">${I.bell}${unread ? `<i class="dot-badge">${unread > 9 ? '9+' : unread}</i>` : ''}</button>`;
+}
 function navHTML() {
   const unread = notifList().filter(n => !S.read[n.key]).length;
-  const items = [['home', I.home, L('Trang chủ', 'Home')], ['notifs', I.bell, L('Thông báo', 'Alerts')], ['wallet', I.wallet, L('Ví vay', 'Loans')], ['groups', I.users, L('Nhóm', 'Groups')], ['profile', I.user, L('Cá nhân', 'Profile')]];
-  return items.map(([k, ic, lb]) => `<button class="nav-btn ${UI.tab === k ? 'on' : ''}" data-act="go" data-tab="${k}" aria-label="${lb}" ${UI.tab === k ? 'aria-current="page"' : ''}><span class="nav-ic">${ic}${k === 'notifs' && unread ? `<i class="dot-badge sm">${unread > 9 ? '9+' : unread}</i>` : ''}</span><span>${lb}</span></button>`).join('');
+  const items = [['home', I.home, L('Trang chủ', 'Home')], ['wallet', I.wallet, L('Ví vay', 'Loans')], ['groups', I.users, L('Nhóm', 'Groups')], ['profile', I.user, L('Cá nhân', 'Profile')]];
+  return items.map(([k, ic, lb]) => `<button class="nav-btn ${UI.tab === k ? 'on' : ''}" data-act="go" data-tab="${k}" aria-label="${lb}" ${UI.tab === k ? 'aria-current="page"' : ''}><span class="nav-ic">${ic}</span><span>${lb}</span></button>`).join('');
 }
 
 function render() {
@@ -343,7 +348,8 @@ function startDemoMode() {
 /** After sign-in and onboarding: pending group invite, import offer, deep-linked tab. */
 function afterBoot() {
   const tab = sessionStorage.getItem('gs.tab'); sessionStorage.removeItem('gs.tab');
-  if (tab && TABS[tab]) go(tab);
+  if (tab === 'notifs') push('notifs');   // links from reminder emails and push notifications
+  else if (tab && TABS[tab]) go(tab);
   const join = sessionStorage.getItem('gs.join');
   if (join) { sessionStorage.removeItem('gs.join'); return joinFlow(join); }
   if (Cloud.isNew && Cloud.demoData()) importSheet();

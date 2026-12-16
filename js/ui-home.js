@@ -27,7 +27,7 @@ function homeTab() {
   return `<div class="scr home">
     <header class="top">
       <div class="brand">${logoMark(30)}<span>Goldshell</span></div>
-      <button class="icon-btn" data-act="go" data-tab="notifs" aria-label="${L('Thông báo', 'Notifications')}">${I.bell}${unread ? `<i class="dot-badge">${unread > 9 ? '9+' : unread}</i>` : ''}</button>
+      ${bellBtn()}
     </header>
     <div class="greet">
       <div><div class="muted">${greetingWord()},</div><h1>${esc(S.user.name || L('bạn', 'friend'))} 👋</h1></div>

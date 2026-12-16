@@ -11,7 +11,7 @@ function groupsTab() {
     pendingMine += g.messages.filter(m => m.type === 'expense' && m.expense.confirmations.me === 'pending').length;
   }
   return `<div class="scr">
-    <header class="top"><h1 class="title">${L('Nhóm', 'Groups')}</h1><button class="icon-btn gold" data-act="newGroup" aria-label="${L('Tạo nhóm', 'New group')}">${I.plus}</button></header>
+    <header class="top"><h1 class="title">${L('Nhóm', 'Groups')}</h1><div class="row-flex">${bellBtn()}<button class="icon-btn gold" data-act="newGroup" aria-label="${L('Tạo nhóm', 'New group')}">${I.plus}</button></div></header>
     <section class="card dark split-hero">
       <div><span class="muted-l">${L('Bạn cần trả', 'You owe')}</span><b class="coral-l">${vnd(owe)}</b></div>
       <div><span class="muted-l">${L('Bạn được nhận', 'You get back')}</span><b class="green-l">${vnd(get)}</b></div>

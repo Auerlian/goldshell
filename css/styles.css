@@ -34,7 +34,7 @@ img { max-width: 100%; display: block; }
 .scr { padding: 14px 16px 28px; }
 
 /* ---------- bottom navigation ---------- */
-.nav { position: absolute; left: 0; right: 0; bottom: 0; height: var(--nav-h); display: grid; grid-template-columns: repeat(5, 1fr); background: rgba(255, 255, 255, .96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); z-index: 10; }
+.nav { position: absolute; left: 0; right: 0; bottom: 0; height: var(--nav-h); display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(255, 255, 255, .96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); z-index: 10; }
 .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: #8D887A; transition: color .2s; }
 .nav-ic { position: relative; display: grid; place-items: center; width: 52px; height: 30px; border-radius: 16px; transition: background .25s; }
 .nav-btn.on { color: var(--black); }

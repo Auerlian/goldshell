@@ -34,7 +34,8 @@ for (const live of [false, true]) {
     const a = boot(live);
     for (const lang of ['vi', 'en']) {
       a.run(`S.lang = '${lang}'`);
-      for (const t of ['home', 'notifs', 'wallet', 'groups', 'profile']) assert.ok(a.run(`TABS.${t}()`).length > 100, t);
+      for (const t of ['home', 'wallet', 'groups', 'profile']) assert.ok(a.run(`TABS.${t}()`).length > 100, t);
+      assert.ok(a.run(`SCREENS.notifs()`).includes('data-act="back"'), 'notifications screen');
       a.run(`SCREENS.chat(); SCREENS.agg({ tab: 'in' }); SCREENS.agg({ tab: 'out' }); SCREENS.loan({ id: S.loans[0].id }); SCREENS.planner({}); SCREENS.stress({}); SCREENS.campaign({ id: 'c_saomai' })`);
       a.run(`S.groups.forEach(g => SCREENS.group({ id: g.id }))`);
       // every Shelly card kind, in both the asker's and another member's view
