@@ -1,277 +1,304 @@
-# Goldshell: prototype report
+# Goldshell: from prototype to live product
 
-Goldshell is a bilingual (Vietnamese/English) mobile web app for people in Vietnam who juggle small debts with friends, formal loans and shared group costs. A turtle mascot, **Shelly**, records debts from chat messages, reminds people of due dates and works out the cheapest safe way to repay.
+Goldshell is a bilingual (Vietnamese/English) mobile web app for people in Vietnam who juggle small debts with friends, formal loans and shared group costs. A turtle mascot, **Shelly**, records debts from chat messages, reminds people when money is due and works out the cheapest safe way to repay.
 
-Live: https://goldshell.pages.dev · Code: https://github.com/Auerlian/goldshell
+- Live: https://goldshell.pages.dev
+- Code: https://github.com/Auerlian/goldshell
+
+This report shows how the project progressed from the original click-through prototype to the current live product:
+1. What the demo does, and what is real versus simulated
+2. How it changed, with before-and-after screenshots
+3. The architecture
+4. The finance logic
+5. How it was built
+6. The errors found when testing the AI's output, and how they were fixed
+7. The main limitations
 
 ---
 
-## 1. What the demo does
+## 1. What the demo does, then and now
 
-The demo opens with sample data (3 loans, 12 everyday debts, 2 groups) so every journey works straight away. All data stays in the browser.
+The site has two modes:
+- **Try it with sample data** runs entirely in the browser with sample loans, debts and groups. Anything that needs another person or an outside service is simulated and labelled.
+- **Sign in with Google** stores data in the user's account, syncs it across devices, and works with real people.
 
-| Journey | What the user does | What happens |
+| Journey | Original prototype (10 Dec) | Now (16 Dec) |
 |---|---|---|
-| **Everyday debt** | Types `Mua cafe cho Linh 60k, cuối tháng Linh trả` ("Bought Linh a coffee, 60k, she pays at the end of the month") | Shelly extracts *who* (Linh), *how much* (60,000 ₫), *direction* (Linh owes you) and *due date* (last day of the month), then shows a confirm card. Nothing is saved until the user taps Confirm. |
-| **Bank loan** | Types `T vay Home Credit 20 triệu, mỗi tháng trả 2 triệu vào ngày 15` | Shelly fills in lender, balance, monthly payment and pay day, asks only for the missing interest rate, and can **derive the rate** from the payments if the user doesn't know it (35.1%/yr in this example). |
-| **Repayment plan** | Answers 3 questions: income, essential costs, savings | The engine simulates 6 repayment strategies month by month and recommends one, with how much extra to pay, to which loan, and how much to keep for emergencies. *Why?* compares all 6 strategies. |
-| **Stress test** | Drags sliders: income drop, rate rise, one-off cost, extra monthly costs | Shows how many months savings would last, and can feed the shock back into the plan. |
-| **Group settlement** | Adds `Lẩu nướng 640k` (a 640,000 ₫ hotpot dinner) to a group, then taps *Settle up* | Members confirm their share. Only confirmed expenses count. Netting turns many small debts into the fewest transfers (5 → 3 in the sample). |
-| **Quick Pay** | Taps *Pay now* on a reminder | Prefilled payment details and a QR code. The loan balance and history update after the user confirms. |
-| **Partner offer** | Opens a sponsored banner | Terms, fees and risks shown before a 3-step "I'm interested" form with explicit consent. |
+| **Record a debt by chatting** | `Mua cafe cho Linh 60k, cuối tháng Linh trả` → confirm card. Rule-based parser only. | Same, plus a Gemini fallback when the rules can't parse a message (signed in). |
+| **Add a loan** | Chat or form. "Read a contract photo" returned a fixed sample result. | Photos are read by Gemini, with the user's consent. |
+| **Repayment plan and stress test** | 6 strategies, recommendation, *Why?*, sliders. | Unchanged; the maths was already real. |
+| **Groups** | One person's view. Other members' confirmations and invites were simulated buttons. | Real members, **email invites with Accept/Decline**, **admins**, live updates, **@shelly** in the chat, **flexible splits**, **private 1:1 chats** for personal debts, edit and delete after confirming. |
+| **Friend confirms a debt** | Mock-up of a web page. | A real link (`/confirm#t=…`) that works without an account. It can also be emailed. |
+| **Pay someone** | Fake QR code and fake bank app. | A real **VietQR** code that any Vietnamese banking app can scan. The user marks it paid. |
+| **Reminders** | In-app list only. | Plus **push notifications** and **email** at 08:00 Vietnam time, including debts with a due date. |
+| **Bank offers** | Fictional partners (SaoMai, Lotus, Bamboo) in the home carousel. | Carousel keeps only Goldshell's Tết campaign. A separate **credit card library** shows 6 real cards with figures checked against the banks' official pages. No partnership is implied. |
+| **Notifications** | A tab in the bottom bar. | A bell in the top-right of every tab. The bottom bar has 4 items. |
 
-### What is real and what is simulated
+### Real versus simulated today
 
-The app labels every simulated element in purple ("Simulated").
-
-| Real in the demo | Simulated in the demo |
+| Real | Still simulated, or not available |
 |---|---|
-| Repayment maths, 6-strategy comparison, stress test | Reading photos of contracts and receipts (fixed sample result) |
-| Natural-language recording (rule-based parser, Vietnamese and English) | Bank app deep links, payment approval, transaction verification |
-| Group splitting, confirmations, netting and settlement | Friends confirming via a web link; other group members' confirmations |
-| Reminders feed, achievements, bilingual UI, export/delete data | SMS invites, push notifications, partner submissions, ads, app lock |
-| Local persistence (`localStorage`) | Partners (SaoMai Bank, Lotus Wallet, Bamboo Finance) are fictional |
-
-### The signed-in version (built, not yet connected)
-
-Production code also exists for a version where many simulated items become real. It is deployed, but it stays inactive until the backend keys are added (`docs/SETUP.md`):
-
-- **Accounts and sync:** Google sign-in and cloud sync (Supabase).
-- **Groups:** real members, invite links and live updates.
-- **Debt confirmation links:** a friend can confirm or dispute a debt without an account.
-- **Payments:** real **VietQR** codes that any Vietnamese banking app can scan.
-- **Reminders:** daily push notifications.
-- **AI:** Google Gemini as a fallback for chat messages and for reading photos.
-
-Until then, the live site runs the demo.
+| Google sign-in, cloud sync, offline cache | Automatic bank transaction checks (users mark payments themselves) |
+| Repayment maths, stress test, group netting, split engine | Linking bank accounts |
+| Rule-based parser plus Gemini for chat, @shelly and photo reading | Face ID / fingerprint lock |
+| Group invites, admins, private chats, edit/delete | In demo mode only: other members' confirmations ("Simulate: Linh confirms") |
+| Debt confirmation links, VietQR codes | |
+| Push and email reminders, invite and confirmation emails (Brevo) | |
+| Credit card library, managed in Supabase | |
 
 ---
 
-## 2. Architecture
+## 2. Progression
+
+### Timeline (16 commits)
+
+| Date | Step | What changed |
+|---|---|---|
+| 10 Dec | Prototype | Vanilla JS app, ~3,400 lines, all data in `localStorage`. |
+| 10 Dec | Spec | Feature inventory (real versus simulated), phased plan, open questions answered by the team. |
+| 10 Dec | Phase 1 | Supabase schema and row-level security, sync layer, confirmation links, VietQR, push, Gemini fallback. Zalo sign-in at first. |
+| 11 Dec | Hosting | Cloudflare Pages deploy script that uploads only public files. |
+| 15 Dec | Sign-in | Zalo replaced by **Google** (Supabase Auth). One-command backend setup. |
+| 15 Dec | Email | Phone numbers replaced by Google-verified email. Brevo for invites, links and reminders. |
+| 15 Dec | Live backend | Supabase project connected; schema, functions and secrets deployed. |
+| 16 Dec | Card library | 6 real credit cards in a Supabase table, flip cards, comparison. |
+| 16 Dec | Groups v2 | Email invites, admins, @shelly, flexible splits, private chats, edit/delete, due-date reminders. |
+| 16 Dec | AI and keys | Gemini 3.5 Flash-Lite, retries, push keys, email on. |
+| 16 Dec | Navigation | Notifications moved to a top-right bell. |
+
+**Size:** 91 files changed and about 7,100 lines added since the prototype. There are now 4 database migrations, 5 server functions and 41 automated tests.
+
+### Before and after
+
+Both versions were driven through the same journeys in headless Chrome at phone size (`docs/screens/before`, `docs/screens/after`).
+
+<table>
+<tr><th>Before (original prototype)</th><th>After (today)</th><th>What changed</th></tr>
+<tr><td><img src="screens/before/00-start.png" width="200"></td><td><img src="screens/after/00-start.png" width="200"></td><td>Start: language picker only → <b>Sign in with Google</b> or try the sample data.</td></tr>
+<tr><td><img src="screens/before/01-home.png" width="200"></td><td><img src="screens/after/01-home.png" width="200"></td><td>Home: the fictional partner banners are gone; the carousel keeps the Tết card only. The bell sits top-right and the bottom bar has 4 tabs (Alerts removed).</td></tr>
+<tr><td></td><td><img src="screens/after/10-home-library.png" width="200"></td><td>New: <b>credit card library</b> strip under the Tết card, with real products, illustrative artwork and a "no partnership" note.</td></tr>
+<tr><td><img src="screens/before/02-chat.png" width="200"></td><td><img src="screens/after/02-chat.png" width="200"></td><td>Chat: the same confirm-first flow. When signed in, messages the rules can't parse go to Gemini.</td></tr>
+<tr><td><img src="screens/before/03-loans.png" width="200"></td><td><img src="screens/after/03-loans.png" width="200"></td><td>Loans: the bell has been added to the header; the screen is otherwise unchanged.</td></tr>
+<tr><td><img src="screens/before/04-planner.png" width="200"></td><td><img src="screens/after/04-planner.png" width="200"></td><td>Planner: unchanged. The finance engine was already real.</td></tr>
+<tr><td><img src="screens/before/05-groups.png" width="200"></td><td><img src="screens/after/05-groups.png" width="200"></td><td>Groups list: bell added. When signed in, pending <b>invites</b> appear here with Accept/Decline, and private chats are listed.</td></tr>
+<tr><td><img src="screens/before/06-group-chat.png" width="200"></td><td><img src="screens/after/13-shelly-split.png" width="200"></td><td>Group chat: <b>@shelly</b>. "hotpot 640k I paid, split with everyone, Minh 2 shares" → Minh 256k, the other three 128k each. Only the person who asked can confirm.</td></tr>
+<tr><td></td><td><img src="screens/after/14-shelly-nonmember.png" width="200"></td><td>The user's scenario: "James owe me 100k, said he would pay me tomorrow". James isn't a member, so Shelly offers to invite him, start a private chat, or record it just for you.</td></tr>
+<tr><td></td><td><img src="screens/after/15-shelly-debt.png" width="200"></td><td>A debt between you and one member is a <b>personal debt</b>, saved to a private chat with a due date.</td></tr>
+<tr><td></td><td><img src="screens/after/18-private-chat.png" width="200"></td><td>The private 1:1 chat: the debt waits for Linh's confirmation and either person can edit or delete it.</td></tr>
+<tr><td></td><td><img src="screens/after/16-shelly-answer.png" width="200"></td><td>Questions like "who hasn't paid?" are answered from the group maths, not by the AI.</td></tr>
+<tr><td><img src="screens/before/07-settle.png" width="200"></td><td><img src="screens/after/07-settle.png" width="200"></td><td>Settle up: same netting. Debts in private chats stay out of group balances.</td></tr>
+<tr><td></td><td><img src="screens/after/17-group-admin.png" width="200"></td><td>New: <b>admins</b> invite by email, remove members, and allow or block Shelly from reading recent messages. Anyone can leave.</td></tr>
+<tr><td><img src="screens/before/08-notifications.png" width="200"></td><td><img src="screens/after/08-notifications.png" width="200"></td><td>Notifications: was a tab, now a screen opened from the bell, with a back arrow.</td></tr>
+<tr><td></td><td><img src="screens/after/11-library.png" width="200"></td><td>Library: a 2-column grid. Tap a card to flip it (3D, 420 ms) for fees and benefits; sort by fee or bank.</td></tr>
+<tr><td></td><td><img src="screens/after/12-compare.png" width="200"></td><td>Compare 2 to 4 cards side by side, with the source and the date each figure was checked.</td></tr>
+<tr><td><img src="screens/before/09-profile.png" width="200"></td><td><img src="screens/after/09-profile.png" width="200"></td><td>Profile: bell added. When signed in, there's an Account section with email, bank account for VietQR, sign out, sign out everywhere and delete account.</td></tr>
+</table>
+
+---
+
+## 3. Architecture
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Browser (static web app, no build step)"]
-    UI["Screens<br/>ui-home · ui-wallet · ui-groups · ui-other · ui-account"]
-    Chat["Shelly conversation<br/>chat.js"]
+  subgraph Browser["Browser · static web app (no build step)"]
+    UI["Screens<br/>ui-home · ui-wallet · ui-groups · ui-products · ui-account · ui-other"]
+    Chat["Shelly chat<br/>chat.js"]
+    GS["@shelly in groups<br/>group-shelly.js"]
     NLP["Rule-based parser<br/>nlp.js"]
-    Engine["Finance engine<br/>engine.js"]
-    Data["State S + selectors, netting<br/>data.js"]
-    QR["VietQR payload<br/>vietqr.js"]
-    Cloud["Cloud sync layer<br/>cloud.js"]
+    Eng["Finance engine<br/>engine.js"]
+    Split["Split engine<br/>split.js"]
+    Data["State + balances + netting<br/>data.js"]
+    QR["VietQR<br/>vietqr.js"]
+    Cloud["Sync layer<br/>cloud.js"]
     SW["Service worker<br/>offline + push"]
   end
-  subgraph Supabase["Supabase (Singapore)"]
-    Auth["Auth<br/>Google OAuth"]
-    DB[("Postgres<br/>row-level security")]
+  subgraph Supabase["Supabase · Singapore region"]
+    Auth["Auth (Google OAuth)"]
+    DB[("Postgres + row-level security<br/>profiles · records · groups · members · invites · messages · products")]
     RT["Realtime"]
     F1["confirm"]
     F2["shelly-ai"]
-    F3["send-reminders<br/>(daily, pg_cron)"]
-    F4["delete-account"]
+    F3["send-email"]
+    F4["send-reminders (pg_cron 08:00)"]
+    F5["delete-account"]
   end
-  Gemini["Google Gemini"]
-  Friend["Friend's browser<br/>confirm page"]
-  CF["Cloudflare Pages<br/>hosting"]
+  Google["Google sign-in"]
+  Gemini["Google Gemini 3.5 Flash-Lite"]
+  Brevo["Brevo email"]
+  Friend["Friend's browser · /confirm"]
+  CF["Cloudflare Pages"]
 
   UI --> Chat --> NLP
-  Chat -. "only if rules fail" .-> Cloud
-  UI --> Engine
+  UI --> GS --> NLP
+  GS --> Split
+  Chat -. "rules failed" .-> Cloud
+  GS -. "names masked as M1, M2…" .-> Cloud
+  UI --> Eng
   UI --> Data
   UI --> QR
-  Data <--> Cloud
-  Cloud <--> DB
-  Cloud <--> Auth
+  Data <--> Cloud <--> DB
+  Cloud <--> Auth <--> Google
   RT --> Cloud
   Cloud --> F2 --> Gemini
+  Cloud --> F3 --> Brevo
+  F4 --> Brevo
+  F4 --> SW
   Friend --> F1 --> DB
-  F3 --> SW
   CF --> Browser
 ```
 
-**Design rules that shape the architecture**
-
-1. **The AI never produces numbers.** Shelly (rules or Gemini) only extracts what the user said. Every balance, rate, plan and stress result comes from `engine.js`, which is deterministic and unit-tested.
-2. **Nothing is saved without a confirm card.** Parsed debts and loans always appear for review first, with Edit and Cancel.
-3. **Three record types are never mixed:** everyday debts, formal loans and group expenses. Group balances are *derived* from confirmed expenses and settlements, never stored.
-4. **Demo and signed-in modes share one codebase.** The screens work on an in-memory state object `S`. In demo mode `save()` writes it to `localStorage`. When signed in, `cloud.js` diffs it against the last synced copy and pushes the changes to Supabase.
-5. **Secrets never reach the browser.** The Gemini key and the push private key live in Supabase function secrets. The browser only holds the public anon key, and row-level security limits each user to their own rows and their groups.
-
-| Layer | Files | Size |
-|---|---|---|
-| Screens and controller | `js/ui-*.js`, `js/main.js`, `css/styles.css` | ~2,240 lines |
-| Conversation and parser | `js/chat.js`, `js/nlp.js` | ~700 lines |
-| Finance engine and data model | `js/engine.js`, `js/data.js` | ~480 lines |
-| Cloud layer, VietQR, confirm page | `js/cloud.js`, `js/vietqr.js`, `js/banks.js`, `js/confirm-page.js` | ~600 lines |
-| Backend | `supabase/migrations/*.sql`, 4 Edge Functions | ~640 lines |
-
----
-
-## 3. Key screens
-
-Captured from the live demo in headless Chrome at phone size (`docs/screens/`).
-
-<table>
-<tr>
-<td align="center"><img src="screens/02-home.png" width="230"><br><b>Home</b><br>Money in/out, next dues, chat entry</td>
-<td align="center"><img src="screens/03-chat-confirm.png" width="230"><br><b>Chat → confirm card</b><br>Parsed from one sentence</td>
-<td align="center"><img src="screens/04-chat-loan.png" width="230"><br><b>Loan from chat</b><br>Rate derived from payments</td>
-</tr>
-<tr>
-<td align="center"><img src="screens/05-wallet.png" width="230"><br><b>Loans wallet</b><br>Debt over time, upcoming payments</td>
-<td align="center"><img src="screens/06-planner.png" width="230"><br><b>Repayment plan</b><br>Recommendation with reasons</td>
-<td align="center"><img src="screens/07-planner-why.png" width="230"><br><b>Why?</b><br>All 6 strategies compared</td>
-</tr>
-<tr>
-<td align="center"><img src="screens/08-stress.png" width="230"><br><b>Stress test</b><br>Income −30%, rates +2%</td>
-<td align="center"><img src="screens/10-group-chat.png" width="230"><br><b>Group</b><br>Expenses with per-member confirmation</td>
-<td align="center"><img src="screens/11-settle.png" width="230"><br><b>Settle up</b><br>5 debts netted to 3 transfers</td>
-</tr>
-<tr>
-<td align="center"><img src="screens/13-quickpay-demo.png" width="230"><br><b>Quick Pay (demo)</b><br>Simulated QR and bank hand-off</td>
-<td align="center"><img src="screens/15-sign-in.png" width="230"><br><b>Sign-in (signed-in build)</b><br>Google or sample data</td>
-<td align="center"><img src="screens/16-vietqr.png" width="230"><br><b>Real VietQR</b><br>Standard NAPAS payload</td>
-</tr>
-</table>
-
-More: `01-onboarding.png`, `09-groups.png`, `12-notifications.png`, `14-about-real-vs-simulated.png`.
+**Design rules**
+1. **The AI never produces numbers.** Gemini and the rules only describe what the user said: who, how much, how the cost is split, when it's due. Amounts come from `engine.js` and `split.js`, which are deterministic and unit-tested.
+2. **Confirm before saving.** Every parsed debt or split appears as a card. In groups, the person who owes must also confirm before it counts. Users can opt in to "save without asking next time", which keeps an Undo button.
+3. **Personal versus group.** A debt between two people lives in their private chat. A split between three or more lives in the group. Group balances are derived from confirmed expenses and settlements, never stored.
+4. **One codebase, two modes.** The screens work on an in-memory state. Demo mode saves it locally; signed-in mode diffs it against the last synced copy and pushes changes to Supabase.
+5. **Enforced on the server.**
+   - **Access:** row-level security limits people to their own rows and to groups where they're an active member.
+   - **Permissions:** admin actions, invites, editing and deleting go through checked database functions.
+   - **Secrets:** the Gemini, Brevo and push keys live only in server secrets.
+6. **Informational catalogue.** The card library is public, read-only, identical for every user and never ranked by personal data.
 
 ---
 
 ## 4. Finance logic
 
-All of this is in `js/engine.js` (about 200 lines). Amounts are VND; time steps are months.
+All amounts are in VND.
 
-### 4.1 Interest
-
+### 4.1 Interest (`engine.js`)
 - **Reducing balance** (banks, cards): monthly interest = balance × rate ÷ 12.
-- **Flat rate** (common in Vietnamese consumer finance): monthly interest = *original principal* × rate ÷ 12, charged until the loan is fully repaid. This is why a "21% flat" loan costs far more than 21% on a reducing balance. On the sample FE Credit loan, the monthly interest is 525,000 ₫ flat versus 320,793 ₫ if the same balance were on a reducing rate.
-- **Effective rate**, used to compare loans: this month's interest × 12 ÷ current balance. FE Credit's 21% flat becomes **34.4%** effective at its current balance.
-- **Derived rate:** when the user doesn't know the rate, the engine solves the annuity formula *M = P·i / (1 − (1+i)⁻ⁿ)* for *i* by bisection. For 20M borrowed, 2M a month over 12 months, it finds **35.1%/yr**, which is shown with an "estimated from payments" tag.
+- **Flat rate** (common in consumer finance): monthly interest = *original* principal × rate ÷ 12. On the sample FE Credit loan this is 525,000 ₫ a month, against 320,793 ₫ for the same balance on a reducing rate. Its effective rate is 34.4%, not the advertised 21%.
+- **Derived rate:** if the user doesn't know their rate, the engine solves the annuity formula *M = P·i / (1 − (1+i)⁻ⁿ)* by bisection. For 20M borrowed, 2M a month for 12 months, it finds **35.1% a year**, shown as "estimated from payments".
 
-### 4.2 The plan: resilience first, then cost
+### 4.2 Repayment plan: safety first, then cost
+1. **Capacity** = income − essential costs − required loan payments. If it's negative, the plan shows a shortfall and how long savings would last, and recommends nothing extra.
+2. **Emergency reserve** = 1, 3 or 6 months of essential costs, raised to cover an active stress scenario.
+3. **Six strategies** are simulated month by month over the same horizon: Baseline, Avalanche, Snowball, Cash Flow Index, Maturity and Liquidity. Required payments come first; extra money is applied net of early-repayment fees.
+4. **Safety filter:** any strategy that lets savings fall below the reserve is dropped.
+5. **Pick:** by the user's priority: least interest, fastest, or safest.
 
-1. **Capacity** = income − essential expenses − all required loan payments. If it's negative, the plan says so ("income isn't covering everything"), shows how long savings last, and recommends nothing extra.
-2. **Emergency reserve** = reserve months (1, 3 or 6) × essential expenses. If a stress scenario is active, the reserve grows to cover the one-off cost plus that many months of the scenario's deficit.
-3. **Six strategies** are simulated month by month over the same horizon: the months until the current plan is debt-free, clamped to 12–120. Each month, required payments are made first. The surplus then goes to extra repayments in each strategy's order, net of early-repayment fees. Savings above the reserve can be used as a one-off lump sum in month 1.
-
-| Strategy | Extra money goes first to |
-|---|---|
-| Baseline | Nothing; keep paying the schedule and save the surplus |
-| Avalanche | Highest effective rate, net of the prepayment fee |
-| Snowball | Smallest balance |
-| Cash Flow Index | Lowest balance ÷ monthly payment (frees cash fastest) |
-| Maturity | Loan ending soonest |
-| Liquidity | Refill the reserve first, then highest rate |
-
-4. **Feasibility filter:** a strategy is dropped if, in any month, savings would fall below the reserve. If savings are already below the reserve, only Baseline and Liquidity are allowed.
-5. **Pick by the user's priority:** *Pay less interest* means the lowest interest + fees; *Pay off faster* means the fewest months; *Stay safe* means the most savings kept.
-
-**Worked example (sample data).** Income 28M, essentials 12M, savings 40M, 3-month reserve:
-- **Required payments:** 10.99M a month, leaving a capacity of 5.01M.
-- **Reserve:** 36M, so 4M of savings can go to debt now.
-- **Baseline:** debt-free in 42 months, 49.5M in interest and fees.
-- **Recommended:** debt-free in 19 months, 26.5M. The planner screen shows the difference: **23.1M saved, 23 months sooner**, with an extra 5.01M + 4M = **9.008M** to TPBank this month.
+**Worked example (sample data):** income 28M, essential costs 12M, savings 40M.
+- Required payments are 10.99M, leaving 5.01M of capacity. The reserve is 36M.
+- **Current schedule:** debt-free in 42 months, 49.5M interest and fees.
+- **Recommended:** debt-free in 19 months, 26.5M. That's **23.1M saved, 23 months sooner**, starting with 9.008M extra to TPBank this month.
 
 ### 4.3 Stress test
+Survival in months = (savings − one-off cost) ÷ monthly shortfall. Rate rises only affect reducing-balance loans. With income down 30% and rates up 2%, the shortfall is 3,815,500 ₫ a month and savings last **10.5 months**.
 
-- **Income** is reduced by the slider percentage.
-- **Floating-rate rise:** applies only to reducing-balance loans; flat contracts are fixed.
-- **Outflow** = essentials + extra monthly costs + shocked required payments.
-- **Result:** survival months = (savings − one-off cost) ÷ monthly deficit.
+### 4.4 Groups and splits (`data.js`, `split.js`)
+- **Balance** per member = what they paid − their shares ± settlements. Only fully confirmed, non-deleted expenses count. Several payers are supported.
+- **Netting** is greedy: the largest debtor pays the largest creditor until everyone is within 500 ₫.
+- **Split engine.** The AI or rules produce a *description*: payers, plus parts that are equal, exact, percent or shares. The engine then allocates:
+  1. Exact amounts first.
+  2. Then percentages of the total.
+  3. The rest by weight, rounded to 1,000 ₫, with any leftover handed out 1,000 ₫ at a time so the total always matches exactly.
+  4. If the parts or payers don't add up, Shelly asks a follow-up question instead of guessing.
+- **Example:** "dinner 900k, M2 paid 600k and I paid the rest, split between all of us but M3 had extra drinks so they pay 100k more".
+  - Gemini returns payers {M2: 600k, M1: rest} and parts {M1, M2, M3 equal; M3 +100k exact}.
+  - The engine allocates 267k, 267k and 366k (900k in total), and records M1 as having paid 300k.
 
-Sample: income −30% and rates +2% gives a deficit of **3,815,500 ₫ a month** and savings lasting **10.5 months**. Following the plan, which keeps only 36M, that becomes 9.4 months.
-
-### 4.4 Groups
-
-- **Balances:** each member's balance = what they paid − their shares, plus or minus settlements, counting only fully confirmed expenses.
-- **Netting:** greedy. The largest debtor pays the largest creditor, and this repeats until everyone is within 500 ₫ of zero.
-- **Equal splits:** rounded down to 1,000 ₫, with the remainder given to the first person.
+### 4.5 VietQR
+The QR codes use the standard NAPAS/EMVCo payload: bank BIN, account, amount and an ASCII note, with a CRC-16 checksum. A test checks it field by field against the specification.
 
 ---
 
 ## 5. Build workflow
 
-1. **Prototype:** the demo was built as dependency-free vanilla JavaScript that runs by opening `index.html`, with real maths and labelled simulations.
-2. **Version control:** the folder was turned into a git repository and connected to GitHub.
-3. **Spec:** every feature was listed with its real/simulated status (`docs/PRODUCT_SPEC.md`), followed by a phased plan and open questions. The answers became constraints: Vietnam only, web app only, no budget, no partners yet, AI if cheap, no data-residency rule.
-4. **Design decisions recorded in the spec:**
-   - **Backend:** Supabase, for Postgres, row-level security, realtime, auth and server functions.
-   - **No build step:** the existing scripts are kept as they are, and the two libraries are copied into `vendor/`.
-   - **Sign-in:** Zalo was chosen first and later replaced by Google. Phone OTP was ruled out because every SMS costs money.
-5. **Phase 1 implementation:**
-   - Database schema and access rules.
-   - 4 server functions.
-   - The cloud sync layer.
-   - Signed-in screens and the public confirm page.
-   - VietQR, the offline service worker and a draft privacy policy.
-
-   This was written without running against live services, because the keys didn't exist yet.
-6. **Verification without keys:**
-   - **Tests:** 20 `node --test` tests covering the engine, parser, netting, unique IDs, VietQR (checked field by field against the NAPAS format) and phone numbers. Two render tests draw every screen in both modes and both languages with a stub DOM.
+1. **Prototype first:** the original was dependency-free JavaScript with real maths and clearly labelled simulations.
+2. **Spec before code:** `docs/PRODUCT_SPEC.md` lists every feature as real or simulated, gives a phased plan, and records the team's decisions as they were made:
+   - Vietnam only, web only, no budget, no partners yet.
+   - Zalo sign-in, later replaced by Google.
+   - Email instead of phone numbers.
+   - The answers to the 15 group questions.
+3. **Build in layers:** database migration → deterministic logic (split engine) → AI and parsing → screens → tests → deploy.
+4. **Verify without keys, then with them.**
+   - **Unit tests:** 41 `node --test` tests covering the engine, parser, split engine, Shelly's group logic (with the user's exact sentence), VietQR, the catalogue rules and email validation.
+   - **Render tests:** every screen drawn in demo and signed-in mode, in both languages.
    - **Syntax check:** `npm run check` parses every browser script and server function.
-   - **Screenshots:** the demo journeys were driven in headless Chrome, with zero console errors.
-   - **Parser probes:** 12 varied real-world messages were run through the parser (section 6).
-7. **Deployment:** `npm run deploy` copies only the public files into `dist/` and uploads them to Cloudflare Pages. The live site was then checked with `curl`: status codes, security headers and that private files were never uploaded.
-8. **Backend setup:** a one-command script reads `.env` and does the whole backend setup, ready for when the keys arrive (`npm run setup:supabase`).
+   - **Database tests:** two simulated users run against the real database rules in a transaction, which cleans up after itself. 19 checks cover invites, admin limits, editing and deleting.
+   - **Browser runs:** headless Chrome drives the real journeys, checks for layout shift, contrast, keyboard use and reduced motion, and takes screenshots.
+   - **Live checks:** `curl` checks of status codes and security headers, file-by-file comparison of the live site against the code, and real calls to the deployed AI function with a temporary test user that was deleted afterwards.
+5. **Deploy:**
+   - `npm run deploy` uploads only the public website files to Cloudflare Pages.
+   - `npm run setup:supabase` applies the schema, configures sign-in and secrets, deploys the functions, schedules reminders and writes the public config.
+   - `npm run seed:products` loads the card catalogue.
 
 ---
 
-## 6. Errors found in AI output, and fixes
+## 6. Errors found when testing the AI's output, and fixes
 
-The code was written with an AI coding assistant. Testing found these errors in its output, as well as in the outputs of the app's own rule-based "AI" and finance engine.
+There are two kinds of AI output in this project:
+- the **code written by the AI coding assistant**;
+- the **answers from Goldshell's own AI**: the rule-based parser and Gemini.
 
-| # | Error | How it was found | Fix |
+Both were tested, and these are the errors that testing caught.
+
+### 6.1 Errors in AI-written code
+
+| # | Error | Found by | Fix |
 |---|---|---|---|
-| 1 | **Syntax error:** a stray `]` in two `splice(...)` calls in `ui-other.js` would have stopped the whole app loading. | `npm run check` | Removed the brackets. The first fix only caught one of the two; the check failed again and the second was fixed. The syntax check now runs on every change. |
-| 2 | **IDs too weak for shared data:** IDs were 7 random characters, which was fine for one browser but risky once group messages from many users share one table. | Design review while adding sync | Switched to `crypto.randomUUID()`; a test generates 2,000 IDs and checks they're unique. |
-| 3 | **Database permissions that didn't apply:** the schema used `REVOKE UPDATE (column)`, which Postgres ignores while a table-wide grant exists. Users could have edited protected columns such as a group's invite code. | Review of the migration | Revoke at table level, then grant only the editable columns. Not yet run against a real database. |
-| 4 | **AI fallback overwrote defaults:** merging Gemini's result copied `desc: undefined` over the default description. | Code review | Only set the description when Gemini returned one. |
-| 5 | **Parser misread a credit card as a bank loan:** `thẻ tín dụng TPBank còn nợ 12 triệu` (TPBank credit card, 12M owed) became type *bank*, because the lender's default type won over the words "credit card". | Probing the parser with 12 messages | An explicit "credit card" now always wins; regression test added. |
-| 6 | **Privacy headers lost on the live site:** Cloudflare redirects `/confirm.html` to `/confirm`, so the no-referrer and no-store headers aimed at the debt-confirmation page never applied. | `curl` checks after the first deploy | Links and headers now use `/confirm`. |
-| 7 | **Offline install could fail:** the service worker pre-cached `index.html`, which also redirects, and one failed file stops the whole cache install. | Same `curl` checks | Removed it from the list and bumped the cache version. |
-| 8 | **Avalanche ranks flat-rate loans wrongly:** see below. | Recomputing the planner's numbers by hand for this report | **Not fixed yet.** The recommendation is unaffected (see below); the fix is noted in section 7. |
+| 1 | Stray `]` in two `splice()` calls would have stopped the app loading. | `npm run check` | Removed. The first fix missed one; the check caught it again. |
+| 2 | 7-character IDs: too weak once many users share one table. | Design review | `crypto.randomUUID()`; a test generates 2,000 IDs and checks they're unique. |
+| 3 | Column-level `REVOKE` is ignored by Postgres while a table grant exists, so users could edit protected columns. | Migration review | Table-level revoke plus explicit column grants. The two-user test later confirmed a group's invite code can't be edited. |
+| 4 | AI merge overwrote the default description with `undefined`. | Code review | Only set it when present. |
+| 5 | Cloudflare redirects `/confirm.html` to `/confirm`, so the confirmation page's privacy headers never applied. | `curl` after deploy | Links and headers use `/confirm`. |
+| 6 | The offline cache included a redirecting URL, which can make the install fail. | `curl` | Removed it from the list; cache version bumped. |
+| 7 | The new library's CSS class `.pc-grid` clashed with an existing planner rule, turning card text grey on coloured cards. | Screenshot review | Library classes renamed with a `gsc-` prefix. |
+| 8 | Narrow card backs clipped the benefit text. | Screenshot review | A narrow layout with shorter labels and one benefit; a check confirms every back fits. |
+| 9 | `edit_expense` failed: a column name clashed with a variable inside the database function. | Two-user database test | New migration with an explicit column alias. |
+| 10 | **The AI function crashed on every request:** the group instructions referred to the shared rules text before it was defined. | Running the function locally with Deno against the real project | Moved the definition first. Every Gemini call had been failing silently back to the rules. |
+| 11 | Shelly's bubble lost its cream colour to a more specific rule; "Linh owes **You**" was capitalised mid-sentence. | Browser run | Selector fixed; lowercase "you" mid-sentence. |
+| 12 | Tests failed because objects created inside the test sandbox weren't deep-equal outside it (the values were right). | Test run | Compare plain JSON copies. |
 
-**Error 8 in detail.** Avalanche orders loans by *current* effective rate. For a flat loan that figure rises as the balance falls, but paying part of a flat loan early does not lower its monthly interest. The only saving comes from finishing it sooner. So Avalanche puts FE Credit first, and on the sample data it costs 26.56M while Snowball costs 26.47M. Snowball should never beat the "highest cost first" strategy on interest.
+### 6.2 Errors in Goldshell's AI output
 
-The recommendation is still right, because the final choice uses the simulated total cost, not the heuristic. The screenshots show Snowball's result (TPBank first). Avalanche's label in *Why?* is the misleading part.
+| # | Input | Wrong output | Fix |
+|---|---|---|---|
+| 13 | `thẻ tín dụng TPBank còn nợ 12 triệu` (a TPBank credit card) | Classified as a *bank loan*, because the lender's default type won. | An explicit "credit card" always wins; regression test added. |
+| 14 | Any Gemini call | API error: the configured model is no longer offered to new accounts. | Switched to `gemini-3.5-flash-lite`, set as a secret so it can change without code. |
+| 15 | Complex split message | Gemini replied 503 "high demand" and Shelly fell back to the rules. | Retries twice with a short pause, then falls back to the rules. |
+| 16 | "M2 owe me 100k, said he would pay me tomorrow" | Debt correct, but `due: null`. | The prompt now tells Gemini to convert relative dates; the app's date parser fills any date the model misses. Retest: `due: 2026-12-17`. |
+| 17 | Rule parser on 12 real-world phrases | 4 left a field blank (direction, person or pay day). | Intended: Shelly asks a follow-up instead of guessing. |
 
-**The app's own AI outputs (parser probes).** The other 11 of the 12 messages parsed as expected. In 4 of them a field was left blank:
-- **No direction:** `Trả tiền điện giúp Trang 350k` ("Paid Trang's electricity bill, 350k") and `Bought Minh lunch 85k`.
-- **No person:** `Hùng ứng trước tiền vé 1.200.000đ` ("Hùng paid for the tickets up front, 1,200,000 ₫").
-- **No pay day:** the TPBank card message.
+**Gemini on the live function after the fixes:**
 
-This is the intended behaviour: Shelly asks a follow-up question ("Who owes whom?") instead of guessing. The Gemini fallback has **not** been tested on live output yet. Its server code validates every field, rejecting non-positive amounts, rates over 200% and malformed dates, before anything reaches the confirm card.
+| Message | Result |
+|---|---|
+| "M2 owe me 100k, said he would pay me tomorrow" | debt M2 → me, 100k, due 17 Dec ✓ |
+| "dinner 900k, M2 paid 600k and I paid the rest, split between all of us but M3 had extra drinks so they pay 100k more" | two payers + an extra 100k for M3 ✓ |
+| "lẩu 640k mình trả, chia cả nhóm, M3 ăn gấp đôi, cuối tuần trả nhé" | payer me, M3 2 shares, due at the weekend ✓ |
+| "James owes me 300k" (James not a member) | `from_name: "James"` → offers to add him ✓ |
+| "split the taxi 240k between M2 and M3" | no payer → Shelly asks "Who paid?" ✓ |
+
+### 6.3 Setup problems (configuration, not code)
+- **Google** returned `redirect_uri_mismatch` until the Supabase callback was added to the client, and "Publish app" stayed disabled until the Branding page was filled in.
+- **Brevo** rejected the key until IP blocking was turned off for API keys.
+- **Gemini** keys now start with `AQ.`; it worked once the model was updated.
 
 ---
 
 ## 7. Main limitations
 
-**Untested against live services**
-- **Backend never run:** the backend (schema, access rules, server functions, Google sign-in, Gemini, push) has passed syntax and design checks only. It needs an end-to-end run with two real Google accounts once the keys exist.
-- **Avalanche with flat-rate loans (error 8):** the fix is to rank flat loans by the interest saved by paying them off, not by the current effective rate.
+**Not yet tried by real users**
+- The invite, accept, chat and @shelly flow has been tested with simulated users at the database level and in the demo, but not yet with two real Google accounts.
+- Email comes from a Gmail address through Brevo, so it may land in spam until a domain is bought. The free plan sends 300 emails a day.
 
 **Finance model**
-- **Fixed assumptions:** income, expenses and rates stay constant, with no inflation, salary growth or variable spending.
-- **Simplified card debt:** credit cards are modelled as a fixed monthly payment, not a minimum-payment rule.
-- **Missing costs:** there are no late fees or penalty interest.
-- **Coarse time steps:** months only, so pay days within a month don't change interest.
-- **Rate shocks:** the stress test applies them only to reducing-balance loans and assumes flat contracts are fixed.
-- **Not advice:** the plan is guidance; the app shows a disclaimer.
+- **Avalanche with flat-rate loans (still open):** Avalanche ranks loans by *current* effective rate. For flat loans that rises as the balance falls, while prepaying doesn't reduce the monthly interest. On the sample data Avalanche (26.56M) costs slightly more than Snowball (26.47M). The recommendation is still correct, because it picks by simulated total cost; only the Avalanche row in *Why?* is misleading. The fix is to rank flat loans by the interest saved by paying them off.
+- **Fixed assumptions:** income, costs and rates stay constant, with no late fees or minimum-payment rules. Time moves in whole months, and only VND is supported.
 
-**Language understanding**
-- **Rule-based parsing:** it covers common Vietnamese and English phrasing but fails on unusual wording, slang or several debts in one message.
-- **Narrow AI fallback:** Gemini only handles debts and loans; planning questions stay rule-based.
-- **Partial privacy masking:** only friends already in the user's records have their names hidden before a message goes to Gemini. Google may use free-tier data to improve its services.
+**AI and language**
+- **Rules fallback:** it covers common phrasing but not complex sentences. Gemini covers those, but on the free tier it can be busy.
+- **Privacy:** member names and emails are masked before going to Gemini, but other free text isn't, and Google may use free-tier data.
+- **Replies to Shelly:** they need `@shelly` or a tap on its buttons, by design, so Shelly never reads untagged messages.
 
-**Product and data**
-- **Payments unverified:** Goldshell can't see bank transactions, so users mark payments as paid themselves.
-- **Simple sync:** last write wins. Two devices editing the same record offline can overwrite each other, and other members' group messages can't be edited.
-- **Phone numbers unverified:** they are optional and typed by the user; there is no SMS sign-in without a budget.
-- **iPhone push:** iOS only delivers push to the app once it's installed to the home screen.
-- **Demo only:** partner offers, the app lock and bank account linking exist only in the demo.
+**Product**
+- **Payments:** no automatic bank checks; users mark payments as paid.
+- **Splits with several payers:** they can't be edited in the form; delete and ask Shelly again.
+- **Sync:** last write wins when two devices edit the same record offline.
+- **Card library:** the artwork is illustrative and the fees need re-checking regularly.
+- **Desktop:** the whole app sits inside a phone-sized frame.
 
 **Engineering and compliance**
-- **Global state:** plain scripts share one global state object. Fine at ~4,700 lines, but harder to grow without modules.
-- **Thin end-to-end testing:** tests are unit and render tests; there are no browser end-to-end tests and no accessibility audit.
-- **Draft privacy policy:** `privacy.html` needs legal review under Vietnam's personal data decree (Decree 13/2023) before public launch.
+- **Code structure:** plain scripts sharing global state, at about 6,700 lines of JavaScript, SQL and TypeScript. That's manageable now, but it would benefit from modules as the code grows.
+- **Testing gaps:** there are no automated end-to-end tests with real accounts and no accessibility audit beyond contrast, keyboard and reduced-motion checks.
+- **Legal review:** before a public launch, `privacy.html` needs review under Vietnam's personal data decree (Decree 13/2023), along with the credit card wording and permission to use bank artwork.
