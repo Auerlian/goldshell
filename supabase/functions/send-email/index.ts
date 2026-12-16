@@ -32,21 +32,24 @@ Deno.serve(async (req) => {
 
   if (body.type === "invite") {
     const gid = String(body.group_id ?? ""), mid = String(body.member_id ?? "");
-    const { data: mine } = await db.from("group_members").select("id").eq("group_id", gid).eq("user_id", user.id).maybeSingle();
-    if (!mine) return json(req, { error: "not_a_member" }, 403);
+    // only group admins invite, and only for a pending invite they created through the app
+    const { data: mine } = await db.from("group_members").select("id").eq("group_id", gid).eq("user_id", user.id).eq("status", "active").eq("role", "admin").maybeSingle();
+    if (!mine) return json(req, { error: "not_admin" }, 403);
     const { data: m } = await db.from("group_members").select("display_name, email, user_id").eq("id", mid).eq("group_id", gid).maybeSingle();
-    if (!m || m.user_id || !validEmail(m.email)) return json(req, { error: "no_email" }, 400);
-    const { data: g } = await db.from("groups").select("name, emoji, invite_code").eq("id", gid).maybeSingle();
+    const { data: inv } = await db.from("group_invites").select("email").eq("group_id", gid).eq("member_id", mid).eq("status", "pending").maybeSingle();
+    if (!m || m.user_id || !inv || !validEmail(inv.email)) return json(req, { error: "no_invite" }, 400);
+    m.email = inv.email;
+    const { data: g } = await db.from("groups").select("name, emoji").eq("id", gid).maybeSingle();
     if (!g) return json(req, { error: "not_found" }, 404);
-    const url = `${SITE}/?join=${g.invite_code}`;
+    const url = `${SITE}/?tab=groups`;
     const title = `${myName} mời bạn vào nhóm “${g.name}”`;
     mail = {
       to: m.email, toName: m.display_name, replyTo,
       subject: `${title} · ${myName} invited you to “${g.name}”`,
-      html: layout(title, `<p>${esc(myName)} đang dùng Goldshell để chia tiền trong nhóm <b>${esc(g.emoji)} ${esc(g.name)}</b>. Đăng nhập bằng Google với địa chỉ này (${esc(m.email)}) để tự động vào nhóm.</p>
-        <p style="color:#7A766C">${esc(myName)} is using Goldshell to split costs in <b>${esc(g.name)}</b>. Sign in with Google using this address to join automatically.</p>`,
-        { url, label: "Vào nhóm · Join the group" }),
-      text: `${title}\n${myName} invited you to "${g.name}" on Goldshell.\nSign in with Google using ${m.email} to join automatically:\n${url}`,
+      html: layout(title, `<p>${esc(myName)} đang dùng Goldshell để chia tiền trong nhóm <b>${esc(g.emoji)} ${esc(g.name)}</b>. Đăng nhập bằng Google với địa chỉ này (${esc(m.email)}), rồi bấm <b>Chấp nhận</b> trong mục Nhóm.</p>
+        <p style="color:#7A766C">${esc(myName)} is using Goldshell to split costs in <b>${esc(g.name)}</b>. Sign in with Google with this address, then tap <b>Accept</b> under Groups.</p>`,
+        { url, label: "Xem lời mời · View invite" }),
+      text: `${title}\n${myName} invited you to "${g.name}" on Goldshell.\nSign in with Google using ${m.email} and accept it under Groups:\n${url}`,
     };
   } else if (body.type === "confirm") {
     const recId = String(body.record_id ?? ""), to = String(body.to ?? "").trim().toLowerCase(), link = String(body.link ?? "");

@@ -104,8 +104,6 @@ const Cloud = (() => {
   }
   async function load() {
     const uid = user.id;
-    // people added to a group by email join it automatically on sign-in (email is verified by Google)
-    await sb.rpc('claim_email_invites').then(check).catch(e => console.warn('[cloud] claim invites', e));
     const [stateRow, records, profile, myMembers] = await Promise.all([
       sb.from('user_state').select('data').eq('user_id', uid).maybeSingle().then(check),
       sb.from('user_records').select('kind,id,data').eq('owner_id', uid).then(check),
@@ -122,6 +120,7 @@ const Cloud = (() => {
     if (!s.user.name && profile?.display_name) s.user.name = profile.display_name;
     if (!s.user.photo && profile?.avatar_url) s.user.photo = profile.avatar_url;
     s.groups = await fetchGroups(myMembers.map(m => m.group_id));
+    s.invites = await sb.rpc('my_pending_invites').then(check).catch(() => []);
     S = s;
     markAllSynced(stateRow ? JSON.stringify(stateBlob()) : '');
     saveCache();
@@ -141,23 +140,31 @@ const Cloud = (() => {
       .map(g => groupFromServer(g, members.filter(m => m.group_id === g.id), messages.filter(m => m.group_id === g.id), confs));
   }
   function groupFromServer(g, members, messages, confs) {
-    const meId = members.find(m => m.user_id === user.id)?.id;
+    const mine = members.find(m => m.user_id === user.id), meId = mine?.id;
     const map = id => id === meId ? 'me' : id;
     const mapKeys = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [map(k), v]));
     const msgs = messages.map(m => {
       const base = { id: m.id, from: map(m.author_id), ts: Date.parse(m.created_at) };
+      if (m.deleted_at) base.deletedAt = Date.parse(m.deleted_at);
+      if (m.edited_at) base.editedAt = Date.parse(m.edited_at);
       const b = m.body || {};
       if (m.type === 'expense') {
         const c = {}; confs.filter(x => x.message_id === m.id).forEach(x => { c[map(x.member_id)] = x.status; });
-        return { ...base, type: 'expense', expense: { desc: b.desc, total: +b.total, payer: map(b.payer), shares: mapKeys(b.shares), confirmations: c } };
+        const e = { desc: b.desc, total: +b.total, payer: map(b.payer), shares: mapKeys(b.shares), confirmations: c };
+        if (b.payers) e.payers = mapKeys(b.payers);
+        if (b.due) e.due = b.due;
+        if (b.via) e.via = b.via;
+        return { ...base, type: 'expense', expense: e };
       }
+      if (m.type === 'shelly') return { ...base, type: 'shelly', text: b.text, for: map(b.for), card: mapCard(b.card, map) };
       if (m.type === 'settle') return { ...base, type: 'settle', s: { from: map(b.from), to: map(b.to), amount: +b.amount, ts: base.ts } };
       return { ...base, type: m.type, text: b.text };
     });
     return {
-      id: g.id, name: g.name, emoji: g.emoji, color: g.color, settleDay: g.settle_day, meId,
+      id: g.id, name: g.name, emoji: g.emoji, color: g.color, settleDay: g.settle_day, meId, kind: g.kind || 'group',
+      shellyContext: !!g.shelly_context, myStatus: mine?.status || 'active',
       members: members.sort((a, b) => (a.user_id === user.id ? -1 : b.user_id === user.id ? 1 : a.created_at.localeCompare(b.created_at)))
-        .map(m => ({ id: map(m.id), name: m.display_name, email: m.email || '', invited: !m.user_id, placeholder: !m.user_id, bank: m.bank_bin && m.bank_account ? { bin: m.bank_bin, account: m.bank_account, name: m.bank_name || '' } : null })),
+        .map(m => ({ id: map(m.id), name: m.display_name, email: m.email || '', invited: !m.user_id, placeholder: !m.user_id, role: m.role || 'member', status: m.status || 'active', bank: m.bank_bin && m.bank_account ? { bin: m.bank_bin, account: m.bank_account, name: m.bank_name || '' } : null })),
       messages: msgs,
       settlements: msgs.filter(m => m.type === 'settle').map(m => m.s)
     };
@@ -231,16 +238,18 @@ const Cloud = (() => {
     const sKeys = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [sid(k), v]));
     const ins = (table, rows) => rows.length ? sb.from(table).upsert(rows, { onConflict: table === 'expense_confirmations' ? 'message_id,member_id' : 'id', ignoreDuplicates: true }).then(check) : null;
     if (!prev) {
-      await ins('groups', [{ id: g.id, name: g.name, emoji: g.emoji, color: g.color || null, settle_day: g.settleDay || 31, created_by: user.id }]);
+      await ins('groups', [{ id: g.id, name: g.name, emoji: g.emoji, color: g.color || null, settle_day: g.settleDay || 31, created_by: user.id, kind: g.kind || 'group' }]);
       const me = g.members.find(m => m.id === 'me');
-      await ins('group_members', [{ id: g.meId, group_id: g.id, user_id: user.id, display_name: (me?.name || S.user.name || 'Me').slice(0, 60), ...bankCols(S.profile) }]);
-    } else if (prev.name !== g.name || prev.emoji !== g.emoji || prev.settleDay !== g.settleDay || prev.color !== g.color) {
-      check(await sb.from('groups').update({ name: g.name, emoji: g.emoji, color: g.color || null, settle_day: g.settleDay }).eq('id', g.id));
+      if (me) me.role = 'admin';
+      await ins('group_members', [{ id: g.meId, group_id: g.id, user_id: user.id, display_name: (me?.name || S.user.name || 'Me').slice(0, 60), email: S.profile?.email || null, role: 'admin', ...bankCols(S.profile) }]);
+    } else if (isGroupAdmin(g) && (prev.name !== g.name || prev.emoji !== g.emoji || prev.settleDay !== g.settleDay || prev.color !== g.color || !!prev.shellyContext !== !!g.shellyContext)) {
+      // only admins may change settings; a non-admin's local change is dropped on the next refresh
+      check(await sb.from('groups').update({ name: g.name, emoji: g.emoji, color: g.color || null, settle_day: g.settleDay, shelly_context: !!g.shellyContext }).eq('id', g.id));
     }
     // members: new placeholders; my own name changes
     const prevMembers = new Map((prev?.members || []).map(m => [m.id, m]));
     await ins('group_members', g.members.filter(m => m.id !== 'me' && !prevMembers.has(m.id))
-      .map(m => ({ id: m.id, group_id: g.id, user_id: null, display_name: (m.name || '?').slice(0, 60), email: m.email || null, invited: true })));
+      .map(m => ({ id: m.id, group_id: g.id, user_id: null, display_name: (m.name || '?').slice(0, 60), email: m.email || null, invited: true, role: 'member' })));
     const me = g.members.find(m => m.id === 'me');
     if (prev && me && prevMembers.get('me')?.name !== me.name) check(await sb.from('group_members').update({ display_name: me.name.slice(0, 60) }).eq('id', g.meId));
     // messages: append-only; only my own messages are created locally
@@ -248,8 +257,9 @@ const Cloud = (() => {
     const fresh = g.messages.filter(m => !prevMsgs.has(m.id) && m.from === 'me');
     await ins('group_messages', fresh.map(m => ({
       id: m.id, group_id: g.id, author_id: g.meId, type: m.type, created_at: new Date(m.ts || Date.now()).toISOString(),
-      body: m.type === 'expense' ? { desc: m.expense.desc, total: m.expense.total, payer: sid(m.expense.payer), shares: sKeys(m.expense.shares) }
-        : m.type === 'settle' ? { from: sid(m.s.from), to: sid(m.s.to), amount: m.s.amount } : { text: m.text }
+      body: m.type === 'expense' ? expenseBody(m.expense, sid)
+        : m.type === 'settle' ? { from: sid(m.s.from), to: sid(m.s.to), amount: m.s.amount }
+        : m.type === 'shelly' ? { text: m.text, for: sid(m.for || 'me'), card: mapCard(m.card, sid) } : { text: m.text }
     })));
     await ins('expense_confirmations', fresh.filter(m => m.type === 'expense').flatMap(m =>
       Object.entries(m.expense.confirmations).map(([k, v]) => ({ message_id: m.id, member_id: sid(k), status: v }))));
@@ -263,6 +273,23 @@ const Cloud = (() => {
     }
     synced.groups[g.id] = clone(g);
   }
+  function expenseBody(e, sid) {
+    const sKeys = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [sid(k), v]));
+    const b = { desc: e.desc, total: e.total, payer: sid(e.payer), shares: sKeys(e.shares) };
+    if (e.payers) b.payers = sKeys(e.payers);
+    if (e.due) b.due = e.due;
+    if (e.via) b.via = e.via;
+    return b;
+  }
+  /** Shelly cards mention members by id; translate 'me' <-> my server member id. */
+  function mapCard(c, f) {
+    if (!c) return c;
+    const o = clone(c), keys = x => Object.fromEntries(Object.entries(x || {}).map(([k, v]) => [f(k), v]));
+    for (const k of ['shares', 'payers']) if (o[k]) o[k] = keys(o[k]);
+    for (const k of ['from', 'to', 'payer', 'about']) if (o[k]) o[k] = f(o[k]);
+    if (o.draft) o.draft = mapCard(o.draft, f);
+    return o;
+  }
   const bankCols = p => ({ bank_bin: p?.bank_bin || null, bank_account: p?.bank_account || null, bank_name: p?.bank_name || null });
 
   /* ---------------- pull (server → local) ---------------- */
@@ -272,6 +299,7 @@ const Cloud = (() => {
     if (dirty) await push();
     const ids = check(await sb.from('group_members').select('group_id').eq('user_id', user.id)).map(m => m.group_id);
     const groups = await fetchGroups(ids);
+    S.invites = await sb.rpc('my_pending_invites').then(check).catch(() => S.invites || []);
     // keep local groups that have not reached the server yet
     const pending = S.groups.filter(g => !synced.groups[g.id] && !ids.includes(g.id));
     S.groups = [...pending, ...groups];
@@ -310,6 +338,7 @@ const Cloud = (() => {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expense_confirmations' }, refreshSoon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members' }, refreshSoon)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups' }, refreshSoon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_invites' }, refreshSoon)
       .subscribe();
   }
   function rerender() {
@@ -374,8 +403,26 @@ const Cloud = (() => {
     if (!code) throw new Error('not_a_member');
     return `${sitePath()}/?join=${code}`;
   }
-  /** Email a placeholder group member their invite (content is built on the server). */
-  async function emailInvite(gid, memberId) { await flush(); return fnCall('send-email', { type: 'invite', group_id: gid, member_id: memberId }); }
+  /** Admin: create a real invite for a placeholder member, then try to email it (in-app invite works without email). */
+  async function invite(gid, memberId, email) {
+    await flush();
+    check(await sb.from('group_invites').insert({ group_id: gid, member_id: memberId, email, invited_by: user.id }));
+    try { await fnCall('send-email', { type: 'invite', group_id: gid, member_id: memberId }); return { emailed: true }; }
+    catch (e) { return { emailed: false, error: e }; }
+  }
+  const memberSid = (g, id) => id === 'me' ? g.meId : id;
+  const rpcThenRefresh = async (fn, args) => { await flush(); const r = check(await sb.rpc(fn, args)); await enqueue(refreshGroupsNow); return r; };
+  const respondInvite = (id, accept) => rpcThenRefresh('respond_invite', { invite_id: id, accept });
+  const revokeInvite = id => rpcThenRefresh('revoke_invite', { invite_id: id });
+  const listInvites = async gid => check(await sb.from('group_invites').select('id, member_id, email, status, created_at').eq('group_id', gid).eq('status', 'pending'));
+  const setRole = (g, mid, role) => rpcThenRefresh('set_member_role', { mid: memberSid(g, mid), new_role: role });
+  const removeMember = (g, mid) => rpcThenRefresh('remove_member', { mid: memberSid(g, mid) });
+  const openDirect = (g, mid) => rpcThenRefresh('open_direct', { gid: g.id, other_member: memberSid(g, mid) });
+  const editExpense = (g, mid, e) => rpcThenRefresh('edit_expense', { mid, new_body: expenseBody(e, id => memberSid(g, id)) });
+  const deleteExpense = mid => rpcThenRefresh('delete_expense', { mid });
+  async function setShellyCard(g, mid, patch) { await flush(); check(await sb.rpc('set_shelly_card', { mid, patch: mapCard(patch, id => memberSid(g, id)) })); }
+  /** Group @shelly: names were already replaced by refs on the client. */
+  const aiGroup = payload => fnCall('shelly-ai', Object.assign({ mode: 'group', today: todayISO() }, payload));
   /** Email a debt confirmation link that this user created. */
   const emailConfirm = (recordId, link, to) => fnCall('send-email', { type: 'confirm', record_id: recordId, link, to });
   const previewJoin = code => sb.rpc('preview_group', { code }).then(check);
@@ -448,7 +495,8 @@ const Cloud = (() => {
 
   return {
     enabled, boot, startGoogleLogin, signOut, deleteAccount, schedule, flush, refreshAll,
-    saveProfile, demoData, importDemo, confirmLink, inviteLink, previewJoin, joinGroup, emailInvite, emailConfirm,
+    saveProfile, demoData, importDemo, confirmLink, inviteLink, previewJoin, joinGroup, invite, emailConfirm,
+    respondInvite, revokeInvite, listInvites, setRole, removeMember, openDirect, editExpense, deleteExpense, setShellyCard, aiGroup, refreshGroups: () => enqueue(refreshGroupsNow),
     pushSupported, pushStatus, enablePush, disablePush, aiParse, aiExtract,
     get live() { return live; }, get isNew() { return isNew; }, get userId() { return user?.id; }, DEMO_STORE
   };

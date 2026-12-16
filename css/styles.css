@@ -656,3 +656,26 @@ body.confirm-page { min-height: 100vh; display: flex; align-items: center; justi
   .gsc-ver { display: none; }
   .gsc-foot { justify-content: flex-end; }
 }
+
+/* ---------- groups v2: invites, roles, @shelly ---------- */
+.at-btn { font-weight: 800; font-size: 17px; }
+.invite-card { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.invite-card .row-main { min-width: 140px; }
+.invite-card .row-btns { margin-left: auto; }
+.sh-msg .msg-col { max-width: 86%; }
+.msg.bot .sh-bubble { background: var(--cream); border: 1px solid #F3E3A8; }
+.sh-bubble .cc-btns { margin-bottom: 0; }
+.sh-kv { margin-top: 10px; background: #fff; border-radius: 12px; padding: 4px 12px; }
+.sh-kv > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
+.sh-kv > div:last-child { border-bottom: 0; }
+.sh-kv span { color: var(--muted); }
+.sh-auto { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.sh-saved { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; font-weight: 600; color: #1E6E47; margin-top: 8px; }
+.sh-saved svg { width: 15px; height: 15px; }
+.ex-edit { display: flex; gap: 14px; margin-top: 8px; }
+.ex-edit .link { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.ex-edit svg { width: 14px; height: 14px; }
+.mem-row .row-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.mem-row .row-main .pill { margin-left: 0; }
+.mem-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; }
+.link.danger, .btn.danger { color: var(--coral); }

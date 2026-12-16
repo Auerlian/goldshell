@@ -14,12 +14,13 @@ import { admin, env, json } from "../_shared/http.ts";
 import { esc, layout, sendEmail, vnd } from "../_shared/email.ts";
 
 type Rec = { owner_id: string; kind: string; data: Record<string, any> };
-type Item = { text: { vi: string; en: string }; due: string | null; kind: "loan" | "out" | "overdue" | "group" };
+type Item = { text: { vi: string; en: string }; due: string | null; kind: "loan" | "out" | "overdue" | "group" | "groupdue" };
 
 const SITE = (Deno.env.get("SITE_URL") ?? "https://goldshell.pages.dev").replace(/\/$/, "");
 const todayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); // Asia/Ho_Chi_Minh, UTC+7
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const dm = (iso: string) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
+const out = (list: Item[], i: Item) => list.push(i);
 function nextPayDate(payDay: number, today: string) {
   const [y, m] = today.split("-").map(Number);
   const mk = (yy: number, mm: number) => { const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate(); return `${yy}-${String(mm).padStart(2, "0")}-${String(Math.min(payDay, last)).padStart(2, "0")}`; };
@@ -65,8 +66,33 @@ Deno.serve(async (req) => {
   const [{ data: states }, { data: records }, { data: members }] = await Promise.all([
     db.from("user_state").select("user_id, data").in("user_id", userIds),
     db.from("user_records").select("owner_id, kind, data").in("owner_id", userIds).in("kind", ["informal", "loan"]),
-    db.from("group_members").select("id, user_id").in("user_id", userIds),
+    db.from("group_members").select("id, user_id, group_id, status").in("user_id", userIds).eq("status", "active"),
   ]);
+  // debts with a due date in groups and private chats (e.g. "James owes me 100k, paying tomorrow")
+  const gids = [...new Set((members ?? []).map((m) => m.group_id))];
+  const [{ data: gRows }, { data: gMembers }, { data: gMsgs }] = gids.length ? await Promise.all([
+    db.from("groups").select("id, name, kind").in("id", gids),
+    db.from("group_members").select("id, group_id, user_id, display_name").in("group_id", gids),
+    db.from("group_messages").select("id, group_id, type, body").in("group_id", gids).in("type", ["expense", "settle"]).is("deleted_at", null),
+  ]) : [{ data: [] as any[] }, { data: [] as any[] }, { data: [] as any[] }];
+  const expIds = (gMsgs ?? []).filter((m) => m.type === "expense").map((m) => m.id);
+  const { data: allConf } = expIds.length ? await db.from("expense_confirmations").select("message_id, status").in("message_id", expIds) : { data: [] as any[] };
+  /** member balance per group: confirmed expenses + settlements (same rule as the app) */
+  function groupDebts(memberId: string, gid: string) {
+    const bal: Record<string, number> = {};
+    let earliestDue: string | null = null;
+    for (const m of (gMsgs ?? []).filter((x) => x.group_id === gid)) {
+      const b = m.body || {};
+      if (m.type === "settle") { bal[b.from] = (bal[b.from] || 0) + +b.amount; bal[b.to] = (bal[b.to] || 0) - +b.amount; continue; }
+      const st = (allConf ?? []).filter((c) => c.message_id === m.id).map((c) => c.status);
+      if (st.includes("pending") || st.includes("disputed")) continue;
+      if (b.payers) for (const [k, v] of Object.entries(b.payers)) bal[k] = (bal[k] || 0) + Number(v);
+      else bal[b.payer] = (bal[b.payer] || 0) + Number(b.total);
+      for (const [k, v] of Object.entries(b.shares || {})) bal[k] = (bal[k] || 0) - Number(v);
+      if (b.due && (b.shares || {})[memberId] && b.payer !== memberId && (!earliestDue || b.due < earliestDue)) earliestDue = b.due;
+    }
+    return { owe: Math.max(0, -(bal[memberId] || 0)), due: earliestDue };
+  }
   const memberIds = (members ?? []).map((m) => m.id);
   const { data: pendingConf } = memberIds.length
     ? await db.from("expense_confirmations").select("member_id").in("member_id", memberIds).eq("status", "pending")
@@ -81,6 +107,16 @@ Deno.serve(async (req) => {
     const myMembers = (members ?? []).filter((m) => m.user_id === uid).map((m) => m.id);
     const waiting = (pendingConf ?? []).filter((c) => myMembers.includes(c.member_id)).length;
     const items = itemsFor((records ?? []).filter((r: Rec) => r.owner_id === uid), waiting, today, horizon, st.snooze ?? {});
+    for (const m of (members ?? []).filter((x) => x.user_id === uid)) {
+      const g = (gRows ?? []).find((x) => x.id === m.group_id); if (!g) continue;
+      const { owe, due } = groupDebts(m.id, g.id);
+      if (owe < 500 || !due || due > horizon) continue;
+      const other = g.kind === "direct" ? (gMembers ?? []).find((x) => x.group_id === g.id && x.id !== m.id)?.display_name : null;
+      const where = other ? { vi: `cho ${other}`, en: `to ${other}` } : { vi: `trong nhóm “${g.name}”`, en: `in “${g.name}”` };
+      out(items, due < today
+        ? { kind: "overdue", due, text: { vi: `Bạn còn nợ ${vnd(owe)} ${where.vi} (hạn ${dm(due)})`, en: `You still owe ${vnd(owe)} ${where.en} (due ${dm(due)})` } }
+        : { kind: "groupdue", due, text: { vi: `Trả ${vnd(owe)} ${where.vi} trước ${dm(due)}`, en: `Pay ${vnd(owe)} ${where.en} by ${dm(due)}` } });
+    }
     if (!items.length) continue;
 
     // push: everything, daily

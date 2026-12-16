@@ -16,14 +16,15 @@ function groupsTab() {
       <div><span class="muted-l">${L('Bạn cần trả', 'You owe')}</span><b class="coral-l">${vnd(owe)}</b></div>
       <div><span class="muted-l">${L('Bạn được nhận', 'You get back')}</span><b class="green-l">${vnd(get)}</b></div>
     </section>
+    ${invitesHTML()}
     ${pendingMine ? `<div class="banner-note mt12">${I.bell} ${L(`Bạn có ${pendingMine} khoản chờ xác nhận`, `${pendingMine} expense${pendingMine > 1 ? 's' : ''} waiting for your confirmation`)}</div>` : ''}
     <div class="group-list mt12">${S.groups.map(g => {
       const b = groupBalances(g), my = Math.round(b.bal.me || 0);
       const lastMsg = g.messages[g.messages.length - 1];
-      const prev = lastMsg ? (lastMsg.type === 'expense' ? `${memberName(g, lastMsg.from)}: ${tx(lastMsg.expense.desc)} · ${vshort(lastMsg.expense.total)}` : lastMsg.type === 'settle' ? L('Đã quyết toán', 'Settled up') : `${memberName(g, lastMsg.from)}: ${tx(lastMsg.text)}`) : '';
+      const prev = lastMsg ? (lastMsg.type === 'expense' ? `${memberName(g, lastMsg.from)}: ${tx(lastMsg.expense.desc)} · ${vshort(lastMsg.expense.total)}` : lastMsg.type === 'settle' ? L('Đã quyết toán', 'Settled up') : lastMsg.type === 'shelly' ? `Shelly: ${tx(lastMsg.text)}` : `${memberName(g, lastMsg.from)}: ${tx(lastMsg.text)}`) : '';
       return `<button class="group-card" data-act="push" data-screen="group" data-id="${g.id}">
         <span class="g-emoji" style="background:${g.color || '#FFF5D6'}">${g.emoji}</span>
-        <span class="row-main"><span class="row-title">${esc(g.name)}</span><span class="row-meta">${esc(prev)}</span></span>
+        <span class="row-main"><span class="row-title">${esc(groupTitle(g))}${g.kind === 'direct' ? ` <span class="pill grey">${L('riêng', 'private')}</span>` : ''}${g.myStatus && g.myStatus !== 'active' ? ` <span class="pill grey">${L('đã rời', 'left')}</span>` : ''}</span><span class="row-meta">${esc(prev)}</span></span>
         <span class="row-end">${Math.abs(my) < 500 ? `<span class="muted tiny">${L('Đã cân bằng', 'All square')}</span>` : `<b class="amt ${my > 0 ? 'in' : 'out-c'}">${my > 0 ? '+' : '−'}${vshort(Math.abs(my))}</b>`}${b.pending ? `<span class="pill gold">${b.pending} ${L('chờ', 'pending')}</span>` : ''}</span>
       </button>`;
     }).join('')}</div>
@@ -46,19 +47,22 @@ function groupScreen({ id }) {
     ? mine.map(t => t.from === 'me' ? L(`Bạn cần trả <b>${esc(memberName(g, t.to))}</b> ${vnd(t.amount)}`, `You owe <b>${esc(memberName(g, t.to))}</b> ${vnd(t.amount)}`) : L(`<b>${esc(memberName(g, t.from))}</b> cần trả bạn ${vnd(t.amount)}`, `<b>${esc(memberName(g, t.from))}</b> owes you ${vnd(t.amount)}`)).join('<br>')
     : L('Bạn đang cân bằng trong nhóm này 👌', 'You\'re all square in this group 👌');
   return `<div class="layer-head"><button class="icon-btn" data-act="back">${I.back}</button>
-      <button class="g-title" data-act="groupInfo" data-id="${g.id}"><span class="g-emoji sm" style="background:${g.color || '#FFF5D6'}">${g.emoji}</span><span><b>${esc(g.name)}</b><span class="tiny muted">${g.members.length} ${L('thành viên', 'members')} · ${L('quyết toán', 'settles')} ${fmtDate(settleDate(g))}</span></span></button>
+      <button class="g-title" data-act="groupInfo" data-id="${g.id}"><span class="g-emoji sm" style="background:${g.color || '#FFF5D6'}">${g.emoji}</span><span><b>${esc(groupTitle(g))}</b><span class="tiny muted">${g.kind === 'direct' ? L('Chat riêng · nợ cá nhân', 'Private chat · personal debts') : `${activeMembers(g).length} ${L('thành viên', 'members')} · ${L('quyết toán', 'settles')} ${fmtDate(settleDate(g))}`}</span></span></button>
       <button class="icon-btn" data-act="groupInfo" data-id="${g.id}" aria-label="${L('Cài đặt nhóm', 'Group settings')}">${I.users}</button></div>
     <div class="g-balance"><div class="gb-text">${banner}${b.pending ? `<div class="tiny muted">${L(`${b.pending} khoản chờ xác nhận chưa được tính`, `${b.pending} pending expense${b.pending > 1 ? 's' : ''} not counted yet`)}${b.disputed ? ` · ${b.disputed} ${L('đang tranh chấp', 'disputed')}` : ''}</div>` : ''}</div>
       <button class="btn btn-sm btn-gold" data-act="settle" data-id="${g.id}">${L('Quyết toán', 'Settle up')}</button></div>
     <div class="msgs g-msgs" id="gmsgs">${g.messages.map(m => groupMsg(g, m)).join('')}</div>
-    <div class="chat-bar">
+    ${g.myStatus && g.myStatus !== 'active' ? `<div class="chat-bar"><p class="tiny muted center flex1">${L('Bạn đã rời nhóm này. Lịch sử vẫn được giữ lại.', 'You left this group. Its history is kept.')}</p></div>` : `<div class="chat-bar">
       <button class="tool gold-bg" data-act="groupAdd" data-gid="${g.id}" aria-label="${L('Thêm chi tiêu', 'Add expense')}">${I.plus}</button>
-      <form id="groupForm" class="chat-form" data-gid="${g.id}" autocomplete="off"><input id="groupInput" placeholder="${L('Nhắn tin cho nhóm…', 'Message the group…')}"></form>
+      <button class="tool at-btn" data-act="mentionShelly" aria-label="${L('Hỏi Shelly', 'Ask Shelly')}">@</button>
+      <form id="groupForm" class="chat-form" data-gid="${g.id}" autocomplete="off"><input id="groupInput" placeholder="${L('Nhắn… gõ @shelly để nhờ Shelly', 'Message… type @shelly to ask Shelly')}"></form>
       <button class="send-btn" data-act="groupSend" data-gid="${g.id}" aria-label="${L('Gửi', 'Send')}">${I.send}</button>
-    </div>`;
+    </div>`}`;
 }
 
 function groupMsg(g, m) {
+  if (m.type === 'shelly') return shellyMsg(g, m);
+  if (m.type === 'expense' && m.deletedAt) return `<div class="sys-msg">${I.trash} ${L(`Đã xoá “${esc(tx(m.expense.desc))}”`, `“${esc(tx(m.expense.desc))}” was deleted`)}</div>`;
   const who = memberName(g, m.from), me = m.from === 'me';
   if (m.type === 'text') return `<div class="msg ${me ? 'me' : 'bot'}">${me ? '' : `<span class="bot-av">${avatar(who, 28)}</span>`}<div class="msg-col">${me ? '' : `<span class="tiny muted">${esc(who)}</span>`}<div class="bubble">${esc(tx(m.text))}</div></div></div>`;
   if (m.type === 'settle') return `<div class="sys-msg">${I.check} ${L(`${esc(memberName(g, m.s.from))} đã trả ${esc(memberName(g, m.s.to))} ${vnd(m.s.amount)}`, `${esc(memberName(g, m.s.from))} paid ${esc(memberName(g, m.s.to))} ${vnd(m.s.amount)}`)}${m.s.sim ? ' · ' + L('mô phỏng', 'simulated') : ''}</div>`;
@@ -69,11 +73,13 @@ function groupMsg(g, m) {
   const needMe = e.confirmations.me === 'pending';
   const sharesList = Object.entries(e.shares).map(([id, v]) => `<span class="sh-p ${e.confirmations[id] || (id === e.payer ? 'payer' : '')}">${esc(memberName(g, id))} ${vshort(v)}${id === e.payer ? ' 💳' : e.confirmations[id] === 'confirmed' ? ' ✓' : e.confirmations[id] === 'disputed' ? ' ⚠' : ' …'}</span>`).join('');
   return `<div class="msg ${me ? 'me' : 'bot'} exp">${me ? '' : `<span class="bot-av">${avatar(who, 28)}</span>`}<div class="exp-card ${st}">
-    <div class="ex-top"><span class="tiny muted">${esc(memberName(g, e.payer))} ${L('đã trả', 'paid')}${m.from !== e.payer ? ` · ${L('ghi bởi', 'added by')} ${esc(who)}` : ''}</span><span class="pill ${st === 'confirmed' ? 'green' : st === 'disputed' ? 'coral' : 'gold'}">${st === 'confirmed' ? L('Đã xác nhận', 'Confirmed') : st === 'disputed' ? L('Đang tranh chấp', 'Disputed') : L('Chờ xác nhận', 'Pending')}</span></div>
+    <div class="ex-top"><span class="tiny muted">${e.payers ? Object.keys(e.payers).map(id => esc(memberName(g, id))).join(', ') : esc(memberName(g, e.payer))} ${L('đã trả', 'paid')}${m.from !== e.payer ? ` · ${L('ghi bởi', 'added by')} ${esc(who)}` : ''}${e.via === 'shelly' ? ' · 🐢' : ''}${m.editedAt ? ` · ${L('đã sửa', 'edited')}` : ''}</span><span class="pill ${st === 'confirmed' ? 'green' : st === 'disputed' ? 'coral' : 'gold'}">${st === 'confirmed' ? L('Đã xác nhận', 'Confirmed') : st === 'disputed' ? L('Đang tranh chấp', 'Disputed') : L('Chờ xác nhận', 'Pending')}</span></div>
     <div class="ex-desc">${I.receipt}<b>${esc(tx(e.desc))}</b></div>
     <div class="ex-amt">${vnd(e.total)}</div>
     ${myShare && e.payer !== 'me' ? `<div class="ex-mine">${L('Phần của bạn', 'Your share')}: <b>${vnd(myShare)}</b></div>` : ''}
     <div class="ex-shares">${sharesList}</div>
+    ${e.due ? `<div class="tiny muted mt8">${I.cal} ${L('Hạn trả', 'Due')} ${fmtDate(e.due, true)}</div>` : ''}
+    ${canChangeExpense(g, m) ? `<div class="ex-edit"><button class="link tiny" data-act="expEdit" data-gid="${g.id}" data-mid="${m.id}">${I.edit} ${L('Sửa', 'Edit')}</button><button class="link tiny" data-act="expDelete" data-gid="${g.id}" data-mid="${m.id}">${I.trash} ${L('Xoá', 'Delete')}</button></div>` : ''}
     ${needMe ? `<div class="cc-btns"><button class="btn btn-sm btn-gold" data-act="expConfirm" data-gid="${g.id}" data-mid="${m.id}">${I.check} ${L('Xác nhận', 'Confirm')}</button><button class="btn btn-sm btn-ghost" data-act="expDispute" data-gid="${g.id}" data-mid="${m.id}">${L('Không đúng', 'Not right')}</button></div>` : ''}
     ${isLive() ? liveWaiting(g, m, waiting) : ''}
     ${!isLive() && !needMe && waiting.length ? `<button class="sim-btn" data-act="simConfirm" data-gid="${g.id}" data-mid="${m.id}">${I.users} ${L(`Mô phỏng: ${waiting.map(id => memberName(g, id)).join(', ')} xác nhận`, `Simulate: ${waiting.map(id => memberName(g, id)).join(', ')} confirm${waiting.length === 1 ? 's' : ''}`)}</button>` : ''}
@@ -133,13 +139,31 @@ function expenseShares(d) {
   const rem = d.total - base * n; if (d.who.length) o[d.who[0]] += rem;   // rounding remainder to first person
   return o;
 }
-function saveExpense() {
+async function saveExpense() {
   const f = UI.flow, g = findGroup(f.gid), d = f.d;
   const shares = expenseShares(d);
   const conf = {};
   Object.keys(shares).forEach(id => { if (id !== d.payer) conf[id] = id === 'me' ? 'confirmed' : 'pending'; });
   if (d.payer !== 'me' && conf.me) conf.me = 'confirmed';     // you recorded it, so you agree
-  g.messages.push({ id: uid('msg'), type: 'expense', from: 'me', ts: Date.now(), expense: { desc: d.desc, total: d.total, payer: d.payer, shares, confirmations: conf } });
+  const e = { desc: d.desc, total: d.total, payer: d.payer, shares, confirmations: conf };
+  if (d.due) e.due = d.due;
+  if (f.editMid) {                                             // editing an existing (possibly confirmed) debt
+    const m = g.messages.find(x => x.id === f.editMid);
+    closeSheet();
+    if (isLive()) {
+      try { await Cloud.editExpense(g, m.id, e); render(); toast(L('Đã sửa. Mọi người xác nhận lại nhé', 'Edited. Others will confirm again')); }
+      catch (err) { toast(L('Chưa sửa được: tổng các phần phải bằng số tiền', 'Couldn\'t edit: the shares must add up to the total')); }
+      return;
+    }
+    m.expense = Object.assign({}, m.expense, e); m.editedAt = Date.now(); afterChange(); toast(L('Đã sửa', 'Edited'));
+    return;
+  }
+  const em = { id: uid('msg'), type: 'expense', from: 'me', ts: Date.now(), expense: e };
+  g.messages.push(em);
+  if (f.fromCard) {                                            // the user corrected Shelly's card in the form
+    const sm = g.messages.find(x => x.id === f.fromCard);
+    if (sm?.card) { Object.assign(sm.card, { status: 'saved', savedGid: g.id, savedMid: em.id }); if (isLive()) Cloud.flush().then(() => Cloud.setShellyCard(g, sm.id, { status: 'saved', savedGid: g.id, savedMid: em.id })).catch(() => { }); }
+  }
   closeSheet();
   afterChange();
   toast(L('Đã gửi yêu cầu xác nhận tới các thành viên', 'Confirmation requests sent to members'));
@@ -161,7 +185,7 @@ function openSettle(gid) {
     <p class="tiny muted">${L('Shelly đã bù trừ các khoản nợ qua lại. VD: A nợ B 100k, B nợ A 80k → A chỉ cần trả B 20k.', 'Shelly nets out debts both ways. e.g. A owes B 100k, B owes A 80k → A just pays B 20k.')}</p>
     <div class="settle-list">${rows}</div>` : `<div class="center-col">${shelly(90, 'celebrate')}<p>${L('Mọi người đã cân bằng!', 'Everyone is square!')}</p></div>`}
     ${b.pending || b.disputed ? `<p class="tiny coral-t mt8">${L(`${b.pending} khoản chờ xác nhận và ${b.disputed} khoản tranh chấp chưa được tính.`, `${b.pending} pending and ${b.disputed} disputed expenses are not included.`)}</p>` : ''}
-    <div class="field mt16"><label>${L('Ngày quyết toán hàng tháng', 'Monthly settlement day')}</label><select class="inp" data-act-change="settleDay" data-gid="${g.id}">${[1, 5, 10, 15, 20, 25, 31].map(d => `<option value="${d}" ${g.settleDay === d ? 'selected' : ''}>${d === 31 ? L('Cuối tháng', 'End of month') : L('Ngày ', 'Day ') + d}</option>`).join('')}</select></div>`);
+    <div class="field mt16"><label>${L('Ngày quyết toán hàng tháng', 'Monthly settlement day')}</label><select class="inp" data-act-change="settleDay" data-gid="${g.id}" ${isGroupAdmin(g) ? '' : 'disabled title="Admins only"'}>${[1, 5, 10, 15, 20, 25, 31].map(d => `<option value="${d}" ${g.settleDay === d ? 'selected' : ''}>${d === 31 ? L('Cuối tháng', 'End of month') : L('Ngày ', 'Day ') + d}</option>`).join('')}</select></div>`);
 }
 function recordSettlement(gid, from, to, amount, sim) {
   const g = findGroup(gid);
@@ -174,11 +198,31 @@ function recordSettlement(gid, from, to, amount, sim) {
 /* ---------- group info / members / invites ---------- */
 function groupInfo(gid) {
   const g = findGroup(gid);
-  openSheet(`<h2 class="sheet-title">${g.emoji} ${esc(g.name)}</h2>
-    <div class="pick-list">${g.members.map(m => `<div class="pick">${avatar(memberName(g, m.id), 34)}<span>${esc(memberName(g, m.id))}${m.invited ? ` <span class="pill grey">${L('đã mời', 'invited')}</span>` : ''}</span><span class="tiny muted">${m.email ? esc(m.email) : ''}</span></div>`).join('')}</div>
-    <div class="field mt16"><label>${L('Thêm bằng email', 'Add by email')}</label><div class="inline"><input class="inp" id="memName" placeholder="${L('Tên', 'Name')}"><input class="inp" id="memEmail" type="email" inputmode="email" placeholder="ten@gmail.com"></div><span class="tiny muted">${L('Bạn ấy sẽ nhận email mời và tự vào nhóm khi đăng nhập Google bằng email này.', 'They get an email invite and join automatically when they sign in with Google using this address.')}</span></div>
-    <button class="btn btn-dark btn-block mt8" data-act="addMember" data-gid="${g.id}">${I.plus} ${L('Thêm thành viên', 'Add member')}</button>
-    <button class="btn btn-ghost btn-block mt8" data-act="inviteLink" data-gid="${g.id}">${I.link} ${L('Chia sẻ link mời', 'Share invite link')}</button>`);
+  const admin = isGroupAdmin(g), live = isLive(), direct = g.kind === 'direct';
+  const memberRow = m => {
+    const badge = (m.role === 'admin' || (m.id === 'me' && admin)) ? `<span class="pill gold">${L('Quản trị', 'Admin')}</span>` : m.placeholder ? `<span class="pill grey">${m.email ? L('đã mời', 'invited') : L('chưa dùng app', 'not on app')}</span>` : '';
+    const acts = [];
+    if (admin && m.id !== 'me' && !direct) {
+      if (live && !m.placeholder) acts.push(`<button class="link tiny" data-act="memRole" data-gid="${g.id}" data-id="${m.id}" data-role="${m.role === 'admin' ? 'member' : 'admin'}">${m.role === 'admin' ? L('Bỏ quản trị', 'Remove admin') : L('Đặt làm quản trị', 'Make admin')}</button>`);
+      acts.push(`<button class="link tiny danger" data-act="memRemove" data-gid="${g.id}" data-id="${m.id}">${L('Xoá', 'Remove')}</button>`);
+    }
+    return `<div class="pick mem-row">${avatar(memberName(g, m.id), 34)}<span class="row-main"><b>${esc(memberName(g, m.id))}</b> ${badge}<span class="tiny muted">${m.email ? esc(m.email) : ''}</span></span><span class="mem-acts">${acts.join('')}</span></div>`;
+  };
+  openSheet(`<h2 class="sheet-title">${g.emoji} ${esc(groupTitle(g))}</h2>
+    <div class="pick-list">${activeMembers(g).map(memberRow).join('')}</div>
+    <div id="gInvites"></div>
+    ${!direct ? `<label class="tgl-row mt12"><span><b>${L('Cho Shelly đọc tin nhắn gần đây', 'Let Shelly read recent messages')}</b><span class="tiny muted">${L('Giúp Shelly hiểu ngữ cảnh khi được gắn @shelly. Mặc định tắt.', 'Helps Shelly understand context when tagged. Off by default.')}</span></span><input type="checkbox" class="tgl" data-shctx="${g.id}" ${g.shellyContext ? 'checked' : ''} ${admin ? '' : 'disabled'}></label>` : ''}
+    ${admin && !direct ? `<div class="field mt16"><label>${L('Mời bằng email', 'Invite by email')}</label>
+      <div class="inline"><input class="inp" id="memName" placeholder="${L('Tên', 'Name')}"><input class="inp" id="memEmail" type="email" inputmode="email" placeholder="ten@gmail.com"></div>
+      <span class="tiny muted">${L('Bạn ấy nhận lời mời qua email và trong app, rồi bấm Chấp nhận. Để trống email nếu người này không dùng Goldshell.', 'They get the invite by email and in the app, then tap Accept. Leave the email empty for someone not on Goldshell.')}</span></div>
+    <button class="btn btn-dark btn-block mt8" data-act="addMember" data-gid="${g.id}">${I.plus} ${L('Thêm thành viên', 'Add member')}</button>`
+      : direct ? '' : `<p class="tiny muted mt12">${L('Chỉ quản trị viên mới thêm hoặc xoá thành viên.', 'Only admins can add or remove members.')}</p>`}
+    ${admin && !direct ? `<button class="btn btn-ghost btn-block mt8" data-act="inviteLink" data-gid="${g.id}">${I.link} ${L('Chia sẻ link mời', 'Share invite link')}</button>` : ''}
+    ${!direct || live ? `<button class="btn btn-ghost btn-block mt8 danger" data-act="groupLeave" data-gid="${g.id}">${L('Rời nhóm', 'Leave group')}</button>` : ''}`);
+  if (live && admin && !direct) Cloud.listInvites(g.id).then(list => {
+    const el = $('#gInvites'); if (!el || !list.length) return;
+    el.innerHTML = `<div class="card-title mt12">${L('Lời mời đang chờ', 'Pending invites')}</div>` + list.map(i => `<div class="pick"><span class="set-ico">${I.mail}</span><span class="row-main">${esc(i.email)}<span class="tiny muted">${L('Chờ chấp nhận', 'Waiting to accept')}</span></span><button class="link tiny danger" data-act="inviteRevoke" data-id="${i.id}" data-gid="${g.id}">${L('Huỷ', 'Revoke')}</button></div>`).join('');
+  }).catch(() => { });
 }
 function inviteSheet(gid, recId) {
   const g = gid ? findGroup(gid) : null, r = recId ? findInf(recId) : null;
@@ -207,3 +251,194 @@ function newGroupSheet(name = '', emoji = '👥') {
     <p class="tiny muted">${L('Bạn có thể mời thêm bằng email hoặc link sau.', 'You can invite more by email or link later.')}</p>
     <button class="btn btn-gold btn-block mt16" data-act="createGroup">${L('Tạo nhóm', 'Create group')}</button>`);
 }
+/* =========================================================
+   Groups v2: invites, private chats, @shelly cards, edit/delete
+   ========================================================= */
+/** A private chat shows the other person's name. */
+function groupTitle(g) {
+  if (g.kind !== 'direct') return g.name;
+  const o = g.members.find(m => m.id !== 'me');
+  return o ? o.name : g.name;
+}
+/** Author, payer or admin may change a debt; in a private chat either person. Mirrors can_change_expense(). */
+function canChangeExpense(g, m) {
+  if (m.type !== 'expense' || m.deletedAt || (g.myStatus && g.myStatus !== 'active')) return false;
+  const e = m.expense;
+  return g.kind === 'direct' || m.from === 'me' || isGroupAdmin(g) || e.payer === 'me' || !!(e.payers && e.payers.me != null);
+}
+/** Earliest due date of unsettled debts in a group (private chats), else the settlement day. */
+function groupDue(g) {
+  const dues = g.messages.filter(m => m.type === 'expense' && !m.deletedAt && m.expense.due).map(m => m.expense.due).sort();
+  return dues[0] || settleDate(g);
+}
+function invitesHTML() {
+  const list = (isLive() && S.invites) || [];
+  if (!list.length) return '';
+  return `<section class="sec mt12"><div class="sec-head"><h2>${L('Lời mời', 'Invites')} <span class="count">${list.length}</span></h2></div>
+    ${list.map(i => `<div class="card invite-card"><span class="g-emoji sm">${esc(i.emoji || '👥')}</span><div class="row-main"><b>${esc(i.group_name)}</b><span class="row-meta">${L(`${esc(i.invited_by)} mời bạn tham gia`, `${esc(i.invited_by)} invited you`)}</span></div>
+      <div class="row-btns"><button class="btn btn-sm btn-ghost" data-act="inviteDecline" data-id="${esc(i.id)}">${L('Từ chối', 'Decline')}</button><button class="btn btn-sm btn-gold" data-act="inviteAccept" data-id="${esc(i.id)}">${L('Chấp nhận', 'Accept')}</button></div></div>`).join('')}
+  </section>`;
+}
+/* ---------- Shelly's message + card ---------- */
+function shellyMsg(g, m) {
+  const c = m.card || {}, mine = m.from === 'me', asker = memberName(g, m.from), open = c.status === 'open';
+  const rows = [];
+  if (c.kind === 'expense') {
+    const payers = c.payers ? Object.entries(c.payers).map(([id, v]) => `${esc(memberName(g, id))} ${vshort(v)}`).join(', ') : esc(memberName(g, c.payer));
+    rows.push(`<div><span>${L('Người trả', 'Paid by')}</span><b>${payers}</b></div>`);
+    for (const [id, v] of Object.entries(c.shares || {})) rows.push(`<div><span>${esc(memberName(g, id))}</span><b class="tnum">${vnd(v)}</b></div>`);
+    if (c.due) rows.push(`<div><span>${L('Hạn trả', 'Due')}</span><b>${fmtDate(c.due, true)}</b></div>`);
+  } else if (c.kind === 'debt') {
+    rows.push(`<div><span>${esc(memberName(g, c.from))} → ${esc(memberName(g, c.to))}</span><b class="tnum">${vnd(c.amount)}</b></div>`);
+    if (c.desc) rows.push(`<div><span>${L('Nội dung', 'For')}</span><b>${esc(c.desc)}</b></div>`);
+    if (c.due) rows.push(`<div><span>${L('Hạn trả', 'Due')}</span><b>${fmtDate(c.due, true)}</b></div>`);
+    if (c.target === 'direct') rows.push(`<div class="tiny muted">${L('Khoản nợ cá nhân: lưu trong chat riêng của hai người, không tính vào số dư nhóm.', 'Personal debt: saved in the private chat between the two of you, not in group balances.')}</div>`);
+  }
+  let foot = '';
+  if (c.kind === 'expense' || c.kind === 'debt') {
+    if (open && mine) foot = `<div class="cc-btns"><button class="btn btn-sm btn-gold" data-act="shConfirm" data-gid="${g.id}" data-mid="${m.id}">${I.check} ${L('Xác nhận', 'Confirm')}</button><button class="btn btn-sm btn-ghost" data-act="shEdit" data-gid="${g.id}" data-mid="${m.id}">${I.edit} ${L('Sửa', 'Edit')}</button><button class="icon-btn sm" data-act="shCancel" data-gid="${g.id}" data-mid="${m.id}" aria-label="${L('Huỷ', 'Cancel')}">${I.x}</button></div>
+      <label class="sh-auto"><input type="checkbox" data-shauto="1" ${S.prefs.shellyAutoSave ? 'checked' : ''}> ${L('Lần sau lưu luôn, không cần hỏi', 'Next time, save without asking')}</label>`;
+    else if (open) foot = `<div class="tiny muted mt8">${L(`Chờ ${esc(asker)} xác nhận`, `Waiting for ${esc(asker)} to confirm`)}</div>`;
+    else if (c.status === 'saved') foot = `<div class="sh-saved">${I.check} ${c.auto ? L('Đã tự lưu', 'Saved automatically') : L('Đã lưu', 'Saved')}${c.savedGid && c.savedGid !== g.id ? ` · <button class="link tiny" data-act="push" data-screen="group" data-id="${esc(c.savedGid)}">${L('Mở chat riêng', 'Open private chat')}</button>` : ''}${mine && c.savedMid ? ` · <button class="link tiny" data-act="shUndo" data-gid="${g.id}" data-mid="${m.id}">${L('Hoàn tác', 'Undo')}</button>` : ''}</div>`;
+    else if (c.status === 'cancelled') foot = `<div class="tiny muted mt8">${L('Đã huỷ', 'Cancelled')}</div>`;
+  } else if (c.kind === 'ask' && open && mine) {
+    foot = (c.chips || []).length ? `<div class="chips wrap mt8">${c.chips.map(t => `<button class="chip" data-act="shReply" data-gid="${g.id}" data-text="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : `<div class="tiny muted mt8">${L('Trả lời bằng @shelly …', 'Reply with @shelly …')}</div>`;
+  } else if (c.kind === 'nonmember' && open && mine) {
+    const name = c.names[0];
+    foot = `<div class="pick-list mt8">
+      ${g.kind !== 'direct' ? `<button class="pick" data-act="shAddMember" data-gid="${g.id}" data-mid="${m.id}"><span class="set-ico">${I.plus}</span><span class="row-main"><b>${L(`Mời ${esc(name)} vào nhóm`, `Invite ${esc(name)} to the group`)}</b>${isGroupAdmin(g) ? '' : `<span class="tiny muted">${L('Cần quản trị viên', 'Needs an admin')}</span>`}</span></button>` : ''}
+      <button class="pick" data-act="shDirectNew" data-gid="${g.id}" data-mid="${m.id}"><span class="set-ico">${I.chat}</span><span class="row-main"><b>${L(`Mở chat riêng với ${esc(name)}`, `Start a private chat with ${esc(name)}`)}</b></span></button>
+      <button class="pick" data-act="shJustMe" data-gid="${g.id}" data-mid="${m.id}"><span class="set-ico">${I.user}</span><span class="row-main"><b>${L('Chỉ ghi cho riêng tôi', 'Just record it for me')}</b></span></button></div>`;
+  }
+  return `<div class="msg bot sh-msg"><span class="bot-av">${shelly(28, 'happy')}</span><div class="msg-col"><span class="tiny muted">Shelly · ${L('trả lời', 'replying to')} ${esc(asker)}</span>
+    <div class="bubble sh-bubble">${esc(tx(m.text)).replace(/\n/g, '<br>')}${rows.length ? `<div class="kv sh-kv">${rows.join('')}</div>` : ''}${foot}</div></div></div>`;
+}
+/* ---------- actions ---------- */
+const findMsg = (gid, mid) => findGroup(gid)?.messages.find(x => x.id === mid);
+async function setCard(g, m, patch) {
+  Object.assign(m.card, patch); afterChange();
+  if (isLive()) { try { await Cloud.flush(); await Cloud.setShellyCard(g, m.id, patch); } catch (e) { } }
+}
+function sendGroupText(g, text) {
+  g.messages.push({ id: uid('msg'), type: 'text', from: 'me', text, ts: Date.now() });
+  save(); render(); scrollGroup();
+  if (GroupShelly.has(text)) GroupShelly.handle(g, text);
+}
+const GROUP_ACTIONS = {
+  mentionShelly: () => { const i = $('#groupInput'); if (!i) return; if (!/@shelly/i.test(i.value)) i.value = '@shelly ' + i.value; i.focus(); },
+  shReply: d => sendGroupText(findGroup(d.gid), '@shelly ' + d.text),
+  shConfirm: d => { const g = findGroup(d.gid), m = findMsg(d.gid, d.mid); if (m?.card?.status === 'open') GroupShelly.confirm(g, m, false); },
+  shCancel: d => { const g = findGroup(d.gid), m = findMsg(d.gid, d.mid); if (m) setCard(g, m, { status: 'cancelled' }); },
+  shEdit: d => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid), c = m?.card; if (!c) return;
+    if (c.kind === 'expense' && !c.payers) {
+      UI.flow = { type: 'expense', gid: g.id, step: 'review', fromCard: m.id, d: { desc: c.desc, total: c.total, payer: c.payer, who: Object.keys(c.shares), mode: 'custom', custom: Object.assign({}, c.shares), due: c.due } };
+      return renderExpense(true);
+    }
+    if (c.kind === 'debt') {
+      UI.flow = { type: 'shDebt', gid: g.id, mid: m.id };
+      return openSheet(`<h2 class="sheet-title">${L('Sửa khoản nợ', 'Edit debt')}</h2>
+        <div class="field"><label>${L('Số tiền (₫)', 'Amount (₫)')}</label><input class="inp" id="sdAmount" inputmode="numeric" value="${c.amount}"></div>
+        <div class="field"><label>${L('Nội dung', 'For')}</label><input class="inp" id="sdDesc" value="${esc(c.desc || '')}"></div>
+        <div class="field"><label>${L('Hạn trả', 'Due date')}</label><input class="inp" type="date" id="sdDue" value="${c.due || ''}"></div>
+        <button class="btn btn-ghost btn-block" data-act="shSwap" data-gid="${g.id}" data-mid="${m.id}">⇄ ${L('Đổi chiều: ai nợ ai', 'Swap who owes whom')}</button>
+        <button class="btn btn-gold btn-block mt12" data-act="shSaveDebt" data-gid="${g.id}" data-mid="${m.id}">${L('Cập nhật thẻ', 'Update card')}</button>`);
+    }
+    toast(L('Nhắn @shelly để sửa cách chia nhiều người trả', 'Message @shelly to change a split with several payers'));
+  },
+  shSwap: d => { const m = findMsg(d.gid, d.mid); if (!m) return; const c = m.card; [c.from, c.to] = [c.to, c.from]; toast(L('Đã đổi chiều', 'Swapped')); },
+  shSaveDebt: d => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid); if (!m) return;
+    const a = NLP.amount($('#sdAmount').value) || +$('#sdAmount').value.replace(/\D/g, '');
+    if (!(a > 0)) return toast(L('Nhập số tiền', 'Enter an amount'));
+    closeSheet();
+    setCard(g, m, { amount: a, desc: $('#sdDesc').value.trim() || m.card.desc, due: $('#sdDue').value || null, from: m.card.from, to: m.card.to });
+    m.text = GroupShelly.cardSummary(m.card, g); afterChange();
+  },
+  shUndo: async d => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid), c = m?.card; if (!c?.savedMid) return;
+    try {
+      if (isLive()) await Cloud.deleteExpense(c.savedMid);
+      else { const tg = findGroup(c.savedGid); const em = tg?.messages.find(x => x.id === c.savedMid); if (em) em.deletedAt = Date.now(); }
+      await setCard(g, m, { status: 'cancelled' }); toast(L('Đã hoàn tác', 'Undone'));
+    } catch (e) { toast(L('Chưa hoàn tác được', 'Couldn\'t undo')); }
+  },
+  shAddMember: d => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid);
+    if (!isGroupAdmin(g)) return toast(L('Chỉ quản trị viên mới mời được. Nhờ quản trị viên thêm người này nhé.', 'Only admins can invite. Ask an admin to add them.'));
+    groupInfo(g.id); setTimeout(() => { const n = $('#memName'); if (n) { n.value = m.card.names[0]; $('#memEmail')?.focus(); } }, 320);
+  },
+  shDirectNew: d => {
+    const m = findMsg(d.gid, d.mid);
+    UI.flow = { type: 'shDirect', gid: d.gid, mid: d.mid };
+    openSheet(`<h2 class="sheet-title">${L(`Chat riêng với ${esc(m.card.names[0])}`, `Private chat with ${esc(m.card.names[0])}`)}</h2>
+      <p class="muted">${L('Nhập email để gửi lời mời. Để trống nếu người này không dùng Goldshell; bạn vẫn theo dõi được khoản nợ.', 'Enter their email to send an invite. Leave it empty if they\'re not on Goldshell; you can still track the debt.')}</p>
+      <div class="field"><input class="inp" id="sdEmail" type="email" inputmode="email" placeholder="ten@gmail.com"></div>
+      <button class="btn btn-gold btn-block mt12" data-act="shDirectCreate" data-gid="${d.gid}" data-mid="${d.mid}">${L('Tạo chat riêng', 'Create private chat')}</button>`);
+  },
+  shDirectCreate: async d => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid), c = m.card, name = c.names[0];
+    const email = normEmail($('#sdEmail')?.value);
+    if (email && !validEmail(email)) return toast(L('Email chưa đúng', 'That email doesn\'t look right'));
+    closeSheet();
+    const other = { id: uid('m'), name, email, invited: true, placeholder: true, role: 'member' };
+    const dg = { id: uid('g'), kind: 'direct', name: `${S.user.name || L('Bạn', 'You')} & ${name}`, emoji: '🤝', settleDay: 31, color: '#EDE7FF', settlements: [],
+      members: [{ id: 'me', name: S.user.name || L('Bạn', 'You'), role: 'admin' }, other],
+      messages: [{ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P('Chat riêng cho các khoản nợ giữa hai bạn.', 'Private chat for debts between the two of you.') }] };
+    S.groups.unshift(dg);
+    // build the debt in the new chat from the draft
+    const draft = c.draft || {}, dd = draft.debt, ee = draft.expense;
+    let amount = dd?.amount, theyOwe = true, desc = dd?.desc || ee?.desc || L('Khoản nợ', 'Debt'), due = dd?.due || ee?.due || null;
+    if (dd) theyOwe = !!dd.from_name;
+    else if (ee) { const part = (ee.parts || []).find(p => p.name === name); amount = part?.mode === 'exact' ? part.value : Math.round((ee.total || 0) / Math.max(1, (ee.parts || []).length) / 1000) * 1000; }
+    if (amount > 0) {
+      const e = theyOwe ? { desc, total: amount, payer: 'me', shares: { [other.id]: amount }, confirmations: { [other.id]: 'pending' }, via: 'shelly' }
+        : { desc, total: amount, payer: other.id, shares: { me: amount }, confirmations: { me: 'confirmed' }, via: 'shelly' };
+      if (due) e.due = due;
+      dg.messages.push({ id: uid('msg'), type: 'expense', from: 'me', ts: Date.now(), expense: e });
+    }
+    await setCard(g, m, { status: 'saved', savedGid: dg.id });
+    if (isLive() && email) { try { await Cloud.flush(); const r = await Cloud.invite(dg.id, other.id, email); toast(r.emailed ? L(`Đã gửi lời mời tới ${email} ✓`, `Invite sent to ${email} ✓`) : L('Đã tạo lời mời trong app (email chưa gửi được)', 'Invite created in the app (email couldn\'t be sent)')); } catch (e) { toast(L('Đã tạo chat, chưa gửi được lời mời', 'Chat created, invite not sent')); } }
+    else toast(L('Đã tạo chat riêng ✓', 'Private chat created ✓'));
+  },
+  shJustMe: d => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid);
+    if (!GroupShelly.keepPersonal(m.card)) return toast(L('Thiếu số tiền', 'The amount is missing'));
+    setCard(g, m, { status: 'saved' }); toast(L('Đã ghi vào khoản nợ riêng của bạn ✓', 'Saved to your personal records ✓'));
+  },
+  expEdit: d => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid); if (!m) return;
+    if (m.expense.payers) return toast(L('Khoản nhiều người trả: nhắn @shelly để sửa, hoặc xoá và tạo lại', 'Several payers: message @shelly to change it, or delete and re-add'));
+    const e = m.expense;
+    UI.flow = { type: 'expense', gid: g.id, step: 'what', editMid: m.id, d: { desc: tx(e.desc), total: e.total, payer: e.payer, who: Object.keys(e.shares), mode: 'custom', custom: Object.assign({}, e.shares), due: e.due } };
+    renderExpense(true);
+  },
+  expDelete: d => confirmSheet(L('Xoá khoản này?', 'Delete this?'), L('Khoản này sẽ không còn tính vào số dư. Mọi người trong nhóm sẽ thấy là đã xoá.', 'It will no longer count in balances. Everyone in the group will see it was deleted.'), async () => {
+    const g = findGroup(d.gid), m = findMsg(d.gid, d.mid);
+    try { if (isLive()) await Cloud.deleteExpense(m.id); else { m.deletedAt = Date.now(); afterChange(); } render(); toast(L('Đã xoá', 'Deleted')); }
+    catch (e) { toast(L('Bạn không có quyền xoá khoản này', 'You can\'t delete this one')); }
+  }, true),
+  inviteAccept: async d => { try { const gid = await Cloud.respondInvite(d.id, true); render(); if (gid) push('group', { id: gid }); toast(L('Đã tham gia nhóm 🎉', 'You joined the group 🎉')); } catch (e) { toast(L('Lời mời không còn hiệu lực', 'This invite is no longer valid')); } },
+  inviteDecline: async d => { try { await Cloud.respondInvite(d.id, false); render(); toast(L('Đã từ chối', 'Declined')); } catch (e) { toast(L('Chưa xử lý được', 'Couldn\'t update the invite')); } },
+  inviteRevoke: async d => { try { await Cloud.revokeInvite(d.id); groupInfo(d.gid); toast(L('Đã huỷ lời mời', 'Invite revoked')); } catch (e) { toast(L('Chưa huỷ được', 'Couldn\'t revoke')); } },
+  memRole: async d => {
+    const g = findGroup(d.gid);
+    try { await Cloud.setRole(g, d.id, d.role); groupInfo(g.id); toast(L('Đã cập nhật quyền', 'Role updated')); }
+    catch (e) { toast(String(e.message).includes('last admin') ? L('Nhóm cần ít nhất một quản trị viên', 'The group needs at least one admin') : L('Chưa cập nhật được', 'Couldn\'t update')); }
+  },
+  memRemove: d => {
+    const g = findGroup(d.gid), mem = g.members.find(m => m.id === d.id);
+    confirmSheet(L(`Xoá ${mem.name} khỏi nhóm?`, `Remove ${mem.name}?`), L('Các khoản cũ vẫn được giữ để số dư đúng.', 'Past expenses stay so balances remain correct.'), async () => {
+      if (!isLive()) { mem.status = 'removed'; afterChange(); return groupInfo(g.id); }
+      try { await Cloud.removeMember(g, d.id); groupInfo(g.id); } catch (e) { toast(L('Chưa xoá được', 'Couldn\'t remove')); }
+    }, true);
+  },
+  groupLeave: d => {
+    const g = findGroup(d.gid);
+    confirmSheet(L('Rời nhóm này?', 'Leave this group?'), L('Bạn sẽ không gửi tin hay thêm khoản mới được nữa. Số dư cũ vẫn giữ nguyên.', 'You won\'t be able to post or add expenses. Existing balances stay.'), async () => {
+      if (!isLive()) { S.groups = S.groups.filter(x => x.id !== g.id); UI.stack = []; afterChange(); return go('groups'); }
+      try { await Cloud.removeMember(g, 'me'); UI.stack = []; go('groups'); toast(L('Đã rời nhóm', 'You left the group')); }
+      catch (e) { toast(String(e.message).includes('last admin') ? L('Hãy đặt người khác làm quản trị viên trước khi rời', 'Make someone else an admin before leaving') : L('Chưa rời được', 'Couldn\'t leave')); }
+    }, true);
+  }
+};

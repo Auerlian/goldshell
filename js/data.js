@@ -119,7 +119,10 @@ const recStatus = r => r.status === 'paid' ? 'paid' : isOverdue(r) ? 'overdue' :
 const findLoan = id => S.loans.find(l => l.id === id);
 const findInf = id => S.informal.find(r => r.id === id);
 const findGroup = id => S.groups.find(g => g.id === id);
-const memberName = (g, id) => id === 'me' ? L('Bạn', 'You') : (g.members.find(m => m.id === id)?.name || '?');
+const memberName = (g, id) => id === 'me' ? L('Bạn', 'You') : id === 'shelly' ? 'Shelly' : (g.members.find(m => m.id === id)?.name || '?');
+/** Demo groups have no roles: you are the admin. Signed-in groups carry the server role. */
+const isGroupAdmin = g => !isLive() || g.members.find(m => m.id === 'me')?.role === 'admin';
+const activeMembers = g => g.members.filter(m => !m.status || m.status === 'active');
 const loanName = l => `${l.provider}`;
 const loanSub = l => tx(l.label);
 
@@ -133,14 +136,15 @@ function groupBalances(g) {
   const bal = {}; g.members.forEach(m => bal[m.id] = 0);
   let pending = 0, disputed = 0, pairs = 0;
   for (const msg of g.messages) {
-    if (msg.type !== 'expense') continue;
+    if (msg.type !== 'expense' || msg.deletedAt) continue;
     const e = msg.expense, st = expenseStatus(e);
     if (st === 'pending') { pending++; continue; }
     if (st === 'disputed') { disputed++; continue; }
-    bal[e.payer] = (bal[e.payer] || 0) + e.total;
+    if (e.payers) for (const [id, v] of Object.entries(e.payers)) bal[id] = (bal[id] || 0) + v;   // several people paid
+    else bal[e.payer] = (bal[e.payer] || 0) + e.total;
     for (const [id, v] of Object.entries(e.shares)) { bal[id] = (bal[id] || 0) - v; if (id !== e.payer) pairs++; }
   }
-  for (const s of g.settlements) { bal[s.from] += s.amount; bal[s.to] -= s.amount; }
+  for (const s of g.settlements) { bal[s.from] = (bal[s.from] || 0) + s.amount; bal[s.to] = (bal[s.to] || 0) - s.amount; }
   return { bal, pending, disputed, pairs };
 }
 /** Greedy netting: largest debtor pays largest creditor until everyone is square */
@@ -158,6 +162,8 @@ function netTransfers(bal) {
   return out;
 }
 const groupTransfers = g => netTransfers(groupBalances(g).bal);
+/** Private chats use the earliest debt due date; groups use their settlement day. */
+const groupDueDate = g => (g.kind === 'direct' && g.messages.filter(m => m.type === 'expense' && !m.deletedAt && m.expense.due).map(m => m.expense.due).sort()[0]) || settleDate(g);
 function settleDate(g) {
   const t = todayISO(); let d = dateIn(ymKey(t), g.settleDay);
   if (d < t) d = dateIn(shiftYM(ymKey(t), 1), g.settleDay);
@@ -167,7 +173,7 @@ function settleDate(g) {
 /** Money coming to you: informal 'in' + net group amounts owed to you */
 function incomingItems() {
   const items = S.informal.filter(r => r.dir === 'in' && r.status !== 'paid').map(r => ({ kind: 'informal', id: r.id, name: r.person, sub: tx(r.desc), amount: r.amount, due: r.due, status: recStatus(r) }));
-  for (const g of S.groups) for (const t of groupTransfers(g)) if (t.to === 'me') items.push({ kind: 'group', gid: g.id, from: t.from, to: 'me', name: memberName(g, t.from), sub: g.name, amount: t.amount, due: settleDate(g), status: 'confirmed' });
+  for (const g of S.groups) for (const t of groupTransfers(g)) if (t.to === 'me') items.push({ kind: 'group', gid: g.id, from: t.from, to: 'me', name: memberName(g, t.from), sub: g.kind === 'direct' ? L('Chat riêng', 'Private chat') : g.name, amount: t.amount, due: groupDueDate(g), status: 'confirmed' });
   return items.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
 }
 /** Money you need to pay: next loan instalment + informal 'out' + net group amounts you owe */
@@ -175,7 +181,7 @@ function outgoingItems() {
   const items = [];
   for (const l of Engine.active(S.loans)) { const n = nextDue(l); items.push({ kind: 'loan', id: l.id, name: l.provider, sub: tx(l.label), amount: Math.round(Engine.dueAmount(l)), due: n.date, status: n.overdue ? 'overdue' : 'confirmed' }); }
   for (const r of S.informal.filter(r => r.dir === 'out' && r.status !== 'paid')) items.push({ kind: 'informal', id: r.id, name: r.person, sub: tx(r.desc), amount: r.amount, due: r.due, status: recStatus(r) });
-  for (const g of S.groups) for (const t of groupTransfers(g)) if (t.from === 'me') items.push({ kind: 'group', gid: g.id, from: 'me', to: t.to, name: memberName(g, t.to), sub: g.name, amount: t.amount, due: settleDate(g), status: 'confirmed' });
+  for (const g of S.groups) for (const t of groupTransfers(g)) if (t.from === 'me') items.push({ kind: 'group', gid: g.id, from: 'me', to: t.to, name: memberName(g, t.to), sub: g.kind === 'direct' ? L('Chat riêng', 'Private chat') : g.name, amount: t.amount, due: groupDueDate(g), status: 'confirmed' });
   return items.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
 }
 const totalLoanBalance = () => sum(Engine.active(S.loans).map(l => l.balance));

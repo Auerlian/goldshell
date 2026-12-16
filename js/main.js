@@ -120,23 +120,24 @@ const A = {
   createGroup: () => {
     const name = $('#ngName').value.trim(); if (!name) return toast(L('Nhập tên nhóm', 'Enter a group name'));
     const names = $('#ngMembers').value.split(',').map(s => s.trim()).filter(Boolean);
-    const g = { id: uid('g'), name, emoji: $('#ngEmoji').value.trim() || '👥', settleDay: 31, color: AV_COLORS[S.groups.length % AV_COLORS.length], settlements: [], members: [{ id: 'me', name: S.user.name || 'Me' }, ...names.map(n => ({ id: uid('m'), name: n, invited: true }))], messages: [{ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P('Nhóm đã được tạo. Mời bạn bè bằng link – không cần cài app.', 'Group created. Invite friends by link – no app needed.') }] };
+    const g = { id: uid('g'), name, emoji: $('#ngEmoji').value.trim() || '👥', settleDay: 31, color: AV_COLORS[S.groups.length % AV_COLORS.length], settlements: [], members: [{ id: 'me', name: S.user.name || 'Me', role: 'admin' }, ...names.map(n => ({ id: uid('m'), name: n, invited: true, placeholder: true, role: 'member' }))], messages: [{ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P('Nhóm đã được tạo. Mời bạn bè bằng link – không cần cài app.', 'Group created. Invite friends by link – no app needed.') }] };
     S.groups.unshift(g); closeSheet(); afterChange(); push('group', { id: g.id });
   },
   groupInfo: d => groupInfo(d.id),
   addMember: d => {
     const g = findGroup(d.gid), n = $('#memName').value.trim(), em = normEmail($('#memEmail').value);
+    if (!isGroupAdmin(g)) return toast(L('Chỉ quản trị viên mới thêm được thành viên', 'Only admins can add members'));
     if (!n) return toast(L('Nhập tên', 'Enter a name'));
     if (em && !validEmail(em)) return toast(L('Email chưa đúng', 'That email doesn\'t look right'));
     if (em && g.members.some(m => m.email === em)) return toast(L('Email này đã có trong nhóm', 'That email is already in the group'));
-    const m = { id: uid('m'), name: n, email: em, invited: true, placeholder: true };
+    const m = { id: uid('m'), name: n, email: em, invited: true, placeholder: true, role: 'member' };
     g.members.push(m);
     // emails stay out of the shared group feed
     g.messages.push({ id: uid('msg'), type: 'sys', from: 'me', ts: Date.now(), text: P(`Đã thêm ${n}`, `Added ${n}`) });
     afterChange(); groupInfo(g.id);
     if (!isLive()) return toast(em ? L(`Đã gửi email mời ${n} (mô phỏng)`, `Invite emailed to ${n} (simulated)`) : L(`Đã thêm ${n}`, `Added ${n}`));
     if (!em) return toast(L(`Đã thêm ${n}. Gửi link mời để bạn ấy vào nhóm.`, `Added ${n}. Send the invite link so they can join.`));
-    Cloud.emailInvite(g.id, m.id).then(() => toast(L(`Đã gửi email mời ${n} ✓`, `Invite emailed to ${n} ✓`)), e => toast(emailError(e)));
+    Cloud.invite(g.id, m.id, em).then(r => toast(r.emailed ? L(`Đã gửi lời mời tới ${n} ✓`, `Invite sent to ${n} ✓`) : L(`Đã tạo lời mời cho ${n}. Email chưa gửi được; bạn ấy vẫn thấy lời mời khi đăng nhập.`, `Invite created for ${n}. The email couldn't be sent; they'll still see it when they sign in.`)), e => toast(L('Chưa tạo được lời mời', 'Couldn\'t create the invite')));
   },
   inviteLink: d => { if (!isLive()) return inviteSheet(d.gid || null, null); if (d.gid) return groupInviteSheet(d.gid); shareOrCopy(GS_CONFIG.SITE_URL || location.origin, L('Mình dùng Goldshell để ghi nợ và chia tiền nhóm, thử nhé:', 'I use Goldshell to track debts and split costs, try it:')); },
   settle: d => openSettle(d.id),
@@ -168,7 +169,7 @@ const A = {
   expWho: d => { const w = UI.flow.d.who; const i = w.indexOf(d.id); i >= 0 ? w.splice(i, 1) : w.push(d.id); renderExpense(); },
   expSave: () => saveExpense(),
   expReceipt: () => { if (isLive()) { UI.receiptTarget = 'expense'; return $('#fileInput').click(); } UI.flow.d.desc = L('Lẩu (hoá đơn)', 'Hotpot (receipt)'); UI.flow.d.total = 480000; UI.flow.step = 'payer'; renderExpense(); toast(L('Mô phỏng: đã đọc hoá đơn 480.000 ₫', 'Simulated: receipt read, ₫480,000')); },
-  groupSend: d => { const i = $('#groupInput'); const v = i?.value.trim(); if (!v) return; const g = findGroup(d.gid); g.messages.push({ id: uid('msg'), type: 'text', from: 'me', text: v, ts: Date.now() }); save(); render(); scrollGroup(); setTimeout(() => $('#groupInput')?.focus(), 40); },
+  groupSend: d => { const i = $('#groupInput'); const v = i?.value.trim(); if (!v) return; i.value = ''; sendGroupText(findGroup(d.gid), v); setTimeout(() => $('#groupInput')?.focus(), 40); },
 
   /* payments */
   quickPay: d => startQuickPay(d),
@@ -259,7 +260,7 @@ function confirmSheet(title, body, onYes, danger) {
   openSheet(`<h2 class="sheet-title">${title}</h2><p class="muted">${body}</p><div class="row-btns mt16"><button class="btn btn-ghost" data-act="closeSheet">${L('Huỷ', 'Cancel')}</button><button class="btn ${danger ? 'btn-danger' : 'btn-dark'}" data-act="confirmYes">${L('Đồng ý', 'Confirm')}</button></div>`);
 }
 A.confirmYes = () => { const f = UI.confirmYes; UI.confirmYes = null; closeSheet(); if (f) f(); };
-Object.assign(A, ACCOUNT_ACTIONS, PRODUCT_ACTIONS);
+Object.assign(A, ACCOUNT_ACTIONS, PRODUCT_ACTIONS, GROUP_ACTIONS);
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', e => {
@@ -299,6 +300,9 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.pref) { S.prefs[t.dataset.pref] = t.checked; save(); render(); }
+  if (t.dataset.shctx) { const g = findGroup(t.dataset.shctx); if (!isGroupAdmin(g)) { t.checked = !t.checked; return; } g.shellyContext = t.checked; afterChange(); toast(t.checked ? L('Shelly có thể đọc tin nhắn gần đây khi được gắn @shelly', 'Shelly can read recent messages when tagged') : L('Shelly chỉ đọc tin nhắn gắn @shelly', 'Shelly only reads messages that tag it')); }
+  if (t.dataset.shauto) { S.prefs.shellyAutoSave = t.checked; save(); toast(t.checked ? L('Lần sau Shelly sẽ lưu luôn (vẫn có nút hoàn tác)', 'Next time Shelly saves right away (with Undo)') : L('Shelly sẽ hỏi trước khi lưu', 'Shelly will ask before saving')); }
+  if (t.dataset.actChange === 'settleDay' && !isGroupAdmin(findGroup(t.dataset.gid))) return;
   if (t.dataset.actChange === 'settleDay') { findGroup(t.dataset.gid).settleDay = +t.value; afterChange(); toast(L('Đã đổi ngày quyết toán', 'Settlement day updated')); }
   if (t.dataset.push) {
     const on = t.checked;

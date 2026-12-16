@@ -2,6 +2,8 @@
 //
 // POST { mode: "parse", text, today }                       -> { intent, informal?, loan? }
 // POST { mode: "extract", docType, image (base64), mime }   -> { loan? | receipt? | transfer? }
+// POST { mode: "group", text, members:["M1",...], me, context?, pending?, lang } -> { action, expense?, debt?, question?, ask? }
+//   (member names are replaced by M1, M2… on the client; the split amounts are computed by the client's engine)
 //
 // The model only extracts what the user wrote or what the document shows. It never computes
 // balances, plans or advice: all maths stays in the client engine. Results are validated here
@@ -42,6 +44,49 @@ const SCHEMAS: Record<string, unknown> = {
   receipt: { type: "OBJECT", properties: { receipt: { type: "OBJECT", nullable: true, properties: { merchant: str, total: num, date: str } } } },
   transfer: { type: "OBJECT", properties: { transfer: { type: "OBJECT", nullable: true, properties: { amount: num, counterpart: str, date: str, note: str, direction: { type: "STRING", enum: ["sent", "received"], nullable: true } } } } },
 };
+
+const REF = { type: "STRING", nullable: true, description: "Member reference like M2, or null" };
+const GROUP = {
+  type: "OBJECT",
+  properties: {
+    action: { type: "STRING", enum: ["expense", "debt", "question", "clarify", "unknown"] },
+    expense: {
+      type: "OBJECT", nullable: true, description: "A shared cost split between 2+ people",
+      properties: {
+        desc: str, total: num, due: { type: "STRING", nullable: true },
+        payers: { type: "ARRAY", items: { type: "OBJECT", properties: { ref: REF, name: str, amount: num } } },
+        parts: { type: "ARRAY", items: { type: "OBJECT", properties: {
+          ref: REF, name: { ...str, description: "Only for people who are not members" },
+          mode: { type: "STRING", enum: ["equal", "exact", "percent", "shares"] }, value: num } } },
+      },
+    },
+    debt: {
+      type: "OBJECT", nullable: true, description: "One person owes one other person",
+      properties: { from_ref: { ...REF, description: "Who owes" }, from_name: str, to_ref: { ...REF, description: "Who is owed" }, to_name: str, amount: num, desc: str, due: { type: "STRING", nullable: true } },
+    },
+    question: {
+      type: "OBJECT", nullable: true,
+      properties: { kind: { type: "STRING", enum: ["balance", "who_unpaid", "my_debts", "summary"] }, about_ref: REF },
+    },
+    ask: { ...str, description: "If something needed is missing or ambiguous: ONE short follow-up question for the user, in the user's language" },
+  },
+  required: ["action"],
+};
+const GROUP_RULES = `You read one message sent to Shelly in a group chat of a Vietnamese money app. Members are given as
+references (M1, M2, ...). The sender is the reference marked ME; words like "I", "me", "tôi", "mình", "em" mean ME.
+"everyone", "cả nhóm", "mọi người", "all of us" means every member listed.
+Decide:
+- "expense": a shared cost split between two or more people (including the sender if they say "with me" / "chúng mình").
+  Payers: who paid and how much (amount null means they paid the rest). Default payer is ME only if the sender says they paid
+  or it is clearly implied ("I paid", "mình trả"). If nobody is said to have paid, leave payers empty and ask.
+  Parts: one entry per person and portion. Use mode "exact" for amounts, "percent", "shares" for weights
+  ("Mai takes 2 shares", "x2", "gấp đôi" = shares 2), "equal" for an equal share. A person may appear more than once.
+- "debt": exactly one person owes one other person (e.g. "M2 owes me 100k"). from = who owes, to = who is owed.
+- "question": asking about balances ("how much do I owe M2?" = balance about M2, "who hasn't paid?" = who_unpaid,
+  "what do I owe?" = my_debts, "summary" = overall).
+- "clarify": you need more information; put ONE question in "ask".
+People mentioned by a name that is not a member reference: put the name in "name"/"from_name"/"to_name" with ref null.
+${RULES}`;
 
 const RULES = `You extract structured data for a Vietnamese personal-finance app. Amounts are in VND as plain integers
 (60k = 60000, 2tr / 2 triệu = 2000000, 1 tỷ = 1000000000). Only fill fields that are explicitly stated;
@@ -107,6 +152,42 @@ Deno.serve(async (req) => {
       const out = await gemini([{ text: `${RULES}\nToday is ${today}. Classify the message as an everyday debt between people ("informal"), a formal loan from a bank/card/finance company ("loan"), or "unknown", and extract its fields.\nMessage: """${msg}"""` }], SCHEMAS.parse);
       const intent = ["informal", "loan"].includes(out.intent) ? out.intent : "unknown";
       return json(req, { intent, informal: intent === "informal" ? cleanInformal(out.informal) : null, loan: intent === "loan" ? cleanLoan(out.loan) : null });
+    }
+
+    if (body.mode === "group") {
+      const msg = text(body.text, 600);
+      const refs = Array.isArray(body.members) ? (body.members as unknown[]).filter((r): r is string => typeof r === "string" && /^M\d{1,3}$/.test(r)).slice(0, 60) : [];
+      const me = typeof body.me === "string" && refs.includes(body.me) ? body.me : null;
+      if (!msg || !me) return json(req, { error: "bad_request" }, 400);
+      const today = isoDate(body.today) ?? new Date().toISOString().slice(0, 10);
+      const lang = body.lang === "en" ? "English" : "Vietnamese";
+      const ctx = Array.isArray(body.context) ? (body.context as { who?: string; text?: string }[]).slice(-10)
+        .map((c) => `${refs.includes(String(c.who)) ? c.who : "?"}: ${text(c.text, 200) ?? ""}`).join("\n") : "";
+      const pending = body.pending ? JSON.stringify(body.pending).slice(0, 1500) : "";
+      const prompt = `${GROUP_RULES}\nToday is ${today}. Reply language for "ask": ${lang}.\nMembers: ${refs.map((r) => r === me ? r + " (ME)" : r).join(", ")}.` +
+        (ctx ? `\nRecent group messages (context only):\n${ctx}` : "") +
+        (pending ? `\nShelly previously asked a follow-up about this draft; the new message answers it. Previous draft: ${pending}` : "") +
+        `\nMessage from ${me}: \"\"\"${msg}\"\"\"`;
+      const out = await gemini([{ text: prompt }], GROUP);
+      const ref = (v: unknown) => (typeof v === "string" && refs.includes(v) ? v : null);
+      const mode = (v: unknown) => (["equal", "exact", "percent", "shares"].includes(v as string) ? v as string : "equal");
+      const action = ["expense", "debt", "question", "clarify"].includes(out.action) ? out.action : "unknown";
+      const e = out.expense, d = out.debt, q = out.question;
+      return json(req, {
+        action,
+        expense: action === "expense" && e ? {
+          desc: text(e.desc, 80), total: money(e.total), due: isoDate(e.due),
+          payers: (e.payers ?? []).slice(0, 20).map((p: any) => ({ ref: ref(p.ref), name: ref(p.ref) ? null : text(p.name, 40), amount: money(p.amount) })).filter((p: any) => p.ref || p.name),
+          parts: (e.parts ?? []).slice(0, 60).map((p: any) => ({ ref: ref(p.ref), name: ref(p.ref) ? null : text(p.name, 40), mode: mode(p.mode), value: typeof p.value === "number" && isFinite(p.value) && p.value >= 0 && p.value < 1e13 ? p.value : null })).filter((p: any) => p.ref || p.name),
+        } : null,
+        debt: action === "debt" && d ? {
+          from_ref: ref(d.from_ref), from_name: ref(d.from_ref) ? null : text(d.from_name, 40),
+          to_ref: ref(d.to_ref), to_name: ref(d.to_ref) ? null : text(d.to_name, 40),
+          amount: money(d.amount), desc: text(d.desc, 80), due: isoDate(d.due),
+        } : null,
+        question: action === "question" && q ? { kind: ["balance", "who_unpaid", "my_debts", "summary"].includes(q.kind) ? q.kind : "summary", about_ref: ref(q.about_ref) } : null,
+        ask: text(out.ask, 200),
+      });
     }
 
     if (body.mode === "extract") {
