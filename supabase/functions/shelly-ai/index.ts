@@ -9,10 +9,10 @@
 // balances, plans or advice: all maths stays in the client engine. Results are validated here
 // and shown to the user in a confirm card before anything is saved.
 //
-// Secrets: GEMINI_API_KEY. Optional: GEMINI_MODEL (default gemini-2.5-flash-lite), AI_DAILY_LIMIT (default 30).
+// Secrets: GEMINI_API_KEY. Optional: GEMINI_MODEL (default gemini-3.5-flash-lite), AI_DAILY_LIMIT (default 30).
 import { admin, cors, env, json, requireUser } from "../_shared/http.ts";
 
-const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash-lite";
+const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const DAILY = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "30");
 const MAX_IMAGE_BYTES = 4_000_000;
 
@@ -44,6 +44,10 @@ const SCHEMAS: Record<string, unknown> = {
   receipt: { type: "OBJECT", properties: { receipt: { type: "OBJECT", nullable: true, properties: { merchant: str, total: num, date: str } } } },
   transfer: { type: "OBJECT", properties: { transfer: { type: "OBJECT", nullable: true, properties: { amount: num, counterpart: str, date: str, note: str, direction: { type: "STRING", enum: ["sent", "received"], nullable: true } } } } },
 };
+
+const RULES = `You extract structured data for a Vietnamese personal-finance app. Amounts are in VND as plain integers
+(60k = 60000, 2tr / 2 triệu = 2000000, 1 tỷ = 1000000000). Only fill fields that are explicitly stated;
+use null for anything missing. Never guess, never calculate interest or balances, never give advice.`;
 
 const REF = { type: "STRING", nullable: true, description: "Member reference like M2, or null" };
 const GROUP = {
@@ -85,14 +89,23 @@ Decide:
 - "question": asking about balances ("how much do I owe M2?" = balance about M2, "who hasn't paid?" = who_unpaid,
   "what do I owe?" = my_debts, "summary" = overall).
 - "clarify": you need more information; put ONE question in "ask".
+Dates: convert relative dates ("tomorrow", "ngày mai", "Friday", "cuối tháng", "next week") to YYYY-MM-DD using today's date. "due" is when the money should be paid back.
 People mentioned by a name that is not a member reference: put the name in "name"/"from_name"/"to_name" with ref null.
 ${RULES}`;
 
-const RULES = `You extract structured data for a Vietnamese personal-finance app. Amounts are in VND as plain integers
-(60k = 60000, 2tr / 2 triệu = 2000000, 1 tỷ = 1000000000). Only fill fields that are explicitly stated;
-use null for anything missing. Never guess, never calculate interest or balances, never give advice.`;
 
 async function gemini(parts: unknown[], schema: unknown) {
+  // the free tier is sometimes busy (429/503): retry twice with a short backoff
+  for (let attempt = 0; ; attempt++) {
+    try { return await geminiOnce(parts, schema); }
+    catch (e) {
+      const busy = e instanceof Error && /gemini (429|500|503)/.test(e.message);
+      if (!busy || attempt >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+    }
+  }
+}
+async function geminiOnce(parts: unknown[], schema: unknown) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },

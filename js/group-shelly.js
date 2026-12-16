@@ -181,6 +181,10 @@ const GroupShelly = (() => {
         const ctx = g.shellyContext ? g.messages.filter(m => m.type === 'text' && !has(m.text)).slice(-10).map(m => ({ who: R.byId(m.from)?.ref || '?', text: mask(tx(m.text), R) })) : undefined;
         res = await Cloud.aiGroup({ text: mask(clean, R), members: R.list.map(r => r.ref), me: R.me.ref, context: ctx, pending: pending?.draft, lang: S.lang });
         if (res && res.action === 'unknown') res = null;
+        // the deterministic date parser fills in a due date the model missed ("tomorrow", "thứ 6"…)
+        const due = NLP.due(clean, clean);
+        if (res?.debt && !res.debt.due && due) res.debt.due = due;
+        if (res?.expense && !res.expense.due && due) res.expense.due = due;
       } catch (e) { res = null; }   // no AI key, offline or limit reached → rules
     }
     if (!res) res = rules(clean, g, R, pending);
