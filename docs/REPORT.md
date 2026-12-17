@@ -76,7 +76,7 @@ Both versions were driven through the same journeys in headless Chrome at phone 
 <tr><th>Before (original prototype)</th><th>After (today)</th><th>What changed</th></tr>
 <tr><td><img src="screens/before/00-start.png" width="200"></td><td><img src="screens/after/00-start.png" width="200"></td><td>Start: language picker only → <b>Sign in with Google</b> or try the sample data.</td></tr>
 <tr><td><img src="screens/before/01-home.png" width="200"></td><td><img src="screens/after/01-home.png" width="200"></td><td>Home: the fictional partner banners are gone; the carousel keeps the Tết card only. The bell sits top-right and the bottom bar has 4 tabs (Alerts removed).</td></tr>
-<tr><td></td><td><img src="screens/after/10-home-library.png" width="200"></td><td>New: <b>credit card library</b> strip under the Tết card, with real products, illustrative artwork and a "no partnership" note.</td></tr>
+<tr><td></td><td><img src="screens/after/10-home-cards.png" width="200"></td><td>Credit cards now share the top swipeable row with the Tết campaign, followed by an <b>All cards</b> tile and a "no partnership" note.</td></tr>
 <tr><td><img src="screens/before/02-chat.png" width="200"></td><td><img src="screens/after/02-chat.png" width="200"></td><td>Chat: the same confirm-first flow. When signed in, messages the rules can't parse go to Gemini.</td></tr>
 <tr><td><img src="screens/before/03-loans.png" width="200"></td><td><img src="screens/after/03-loans.png" width="200"></td><td>Loans: the bell has been added to the header; the screen is otherwise unchanged.</td></tr>
 <tr><td><img src="screens/before/04-planner.png" width="200"></td><td><img src="screens/after/04-planner.png" width="200"></td><td>Planner: unchanged. The finance engine was already real.</td></tr>

@@ -126,7 +126,10 @@ async function groupInviteSheet(gid) {
       <button class="btn btn-gold btn-block mt12" data-act="shareUrl">${I.link} ${L('Gửi qua Zalo, Messenger…', 'Send via Zalo, Messenger…')}</button>
       <p class="tiny muted mt8">${L('Ai có link đều có thể vào nhóm. Chỉ gửi cho người trong nhóm.', 'Anyone with the link can join. Only send it to group members.')}</p>`);
   } catch (e) {
-    setSheet(`<h2 class="sheet-title">${L('Chưa tạo được link', 'Couldn\'t create the link')}</h2><p class="muted">${L('Kiểm tra kết nối mạng rồi thử lại.', 'Check your connection and try again.')}</p>`);
+    const why = e.message === 'not_admin' ? L('Chỉ quản trị viên mới chia sẻ được link mời.', 'Only admins can share the invite link.')
+      : e.message === 'not_synced' ? L('Nhóm chưa lưu lên máy chủ. Đợi vài giây rồi thử lại.', 'The group hasn\'t finished saving yet. Wait a few seconds and try again.')
+      : L('Kiểm tra kết nối mạng rồi thử lại.', 'Check your connection and try again.');
+    setSheet(`<h2 class="sheet-title">${L('Chưa tạo được link', 'Couldn\'t create the link')}</h2><p class="muted">${why}</p>`);
   }
 }
 

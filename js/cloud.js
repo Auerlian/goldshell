@@ -207,11 +207,15 @@ const Cloud = (() => {
     dirty = false;
     try {
       await pushState(); await pushRecords();
-      for (const g of S.groups) await pushGroup(g);
+      // one group failing must not block the others (or the personal data above)
+      let failed = null;
+      for (const g of S.groups) { try { await pushGroup(g); } catch (e) { failed = failed || { g, e }; } }
       saveCache();
+      if (failed) throw Object.assign(new Error('group sync: ' + (failed.e.message || failed.e)), { group: failed.g });
     } catch (e) {
       dirty = true;
       console.warn('[cloud] push failed, will retry', e);
+      if (e.group && !e.group._warned) { e.group._warned = true; toast(L(`Nhóm “${e.group.name}” chưa đồng bộ được, đang thử lại…`, `“${e.group.name}” hasn't synced yet, retrying…`)); }
       clearTimeout(timer); timer = setTimeout(() => enqueue(push), 15000);
     }
   }
@@ -399,13 +403,15 @@ const Cloud = (() => {
   }
   async function inviteLink(gid) {
     await flush();
+    if (!synced.groups[gid]) throw new Error('not_synced');
     const code = check(await sb.rpc('group_invite_code', { gid }));
-    if (!code) throw new Error('not_a_member');
+    if (!code) throw new Error('not_admin');
     return `${sitePath()}/?join=${code}`;
   }
   /** Admin: create a real invite for a placeholder member, then try to email it (in-app invite works without email). */
   async function invite(gid, memberId, email) {
     await flush();
+    if (!synced.groups[gid]) throw new Error('not_synced');
     check(await sb.from('group_invites').insert({ group_id: gid, member_id: memberId, email, invited_by: user.id }));
     try { await fnCall('send-email', { type: 'invite', group_id: gid, member_id: memberId }); return { emailed: true }; }
     catch (e) { return { emailed: false, error: e }; }

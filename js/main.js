@@ -142,7 +142,7 @@ const A = {
     afterChange(); groupInfo(g.id);
     if (!isLive()) return toast(em ? L(`Đã gửi email mời ${n} (mô phỏng)`, `Invite emailed to ${n} (simulated)`) : L(`Đã thêm ${n}`, `Added ${n}`));
     if (!em) return toast(L(`Đã thêm ${n}. Gửi link mời để bạn ấy vào nhóm.`, `Added ${n}. Send the invite link so they can join.`));
-    Cloud.invite(g.id, m.id, em).then(r => toast(r.emailed ? L(`Đã gửi lời mời tới ${n} ✓`, `Invite sent to ${n} ✓`) : L(`Đã tạo lời mời cho ${n}. Email chưa gửi được; bạn ấy vẫn thấy lời mời khi đăng nhập.`, `Invite created for ${n}. The email couldn't be sent; they'll still see it when they sign in.`)), e => toast(L('Chưa tạo được lời mời', 'Couldn\'t create the invite')));
+    Cloud.invite(g.id, m.id, em).then(r => toast(r.emailed ? L(`Đã gửi lời mời tới ${n} ✓`, `Invite sent to ${n} ✓`) : L(`Đã tạo lời mời cho ${n}. Email chưa gửi được; bạn ấy vẫn thấy lời mời khi đăng nhập.`, `Invite created for ${n}. The email couldn't be sent; they'll still see it when they sign in.`)), e => toast(e.message === 'not_synced' ? L('Nhóm chưa lưu xong, thử lại sau vài giây', 'The group is still saving, try again in a few seconds') : L('Chưa tạo được lời mời', 'Couldn\'t create the invite')));
   },
   inviteLink: d => { if (!isLive()) return inviteSheet(d.gid || null, null); if (d.gid) return groupInviteSheet(d.gid); shareOrCopy(GS_CONFIG.SITE_URL || location.origin, L('Mình dùng Goldshell để ghi nợ và chia tiền nhóm, thử nhé:', 'I use Goldshell to track debts and split costs, try it:')); },
   settle: d => openSettle(d.id),
@@ -356,7 +356,13 @@ function afterBoot() {
 }
 (async function init() {
   Products.refresh()?.then(changed => { if (changed && S) render(); });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // when a new release takes over an already-controlled page, reload once so all files are the same version
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => { });
+  }
   if (!Cloud.enabled) return startDemoMode();
   const mode = await Cloud.boot();
   if (mode === 'live') { render(); if (S.onboarded) afterBoot(); return; }

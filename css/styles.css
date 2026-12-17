@@ -679,3 +679,10 @@ body.confirm-page { min-height: 100vh; display: flex; align-items: center; justi
 .mem-row .row-main .pill { margin-left: 0; }
 .mem-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; }
 .link.danger, .btn.danger { color: var(--coral); }
+/* home: campaigns + credit cards share one swipeable row */
+.top-carousel { align-items: flex-start; gap: 14px; padding-bottom: 6px; }
+.top-carousel .camp { flex: 0 0 80%; }
+.top-carousel .gsc-card { flex: 0 0 74%; scroll-snap-align: start; }
+.lib-more { flex: 0 0 34%; scroll-snap-align: start; aspect-ratio: 1 / 1.25; max-height: 200px; border-radius: 14px; border: 1.5px dashed var(--line); background: var(--grey); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-weight: 700; font-size: 14px; color: var(--ink2); }
+.lib-more span { width: 40px; height: 40px; border-radius: 50%; background: var(--black); color: var(--gold); display: grid; place-items: center; }
+.lib-note-home { margin: 6px 0 0; }

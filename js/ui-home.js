@@ -35,7 +35,6 @@ function homeTab() {
     </div>
 
     ${campaignCarousel()}
-    ${productStrip()}
 
     <section class="card cream chat-card">
       <div class="cc-head">${shelly(40, 'wink')}<div class="bubble-sm">${esc(tx(q))}</div></div>
@@ -77,14 +76,17 @@ function campaignCarousel() {
   // Only Goldshell's own campaigns (Tết) live here. Bank products are an informational
   // library shown separately below (productStrip), never mixed with campaigns.
   const list = CAMPAIGNS.filter(c => c.own);
-  return `<div class="carousel" aria-label="${L('Chương trình', 'Programmes')}">${list.map(c => `
+  // one swipeable row: Goldshell's own campaign first, then the (informational) credit card library
+  const cards = visibleProducts('credit_card');
+  return `<div class="carousel top-carousel" aria-label="${L('Chương trình và thẻ tín dụng', 'Programmes and credit cards')}">${list.map(c => `
     <button class="camp" style="background:${c.bg}" data-act="${c.own ? 'tetPlan' : 'push'}" data-screen="campaign" data-id="${c.id}">
       <span class="camp-top"><span class="camp-partner">${c.own ? '' : `<i style="background:${c.accent}"></i>${esc(c.partner)}`}</span>${c.own ? `<span class="tag-own">Goldshell</span>` : `<span class="tag-sp">${L('Tài trợ', 'Sponsored')}</span>`}</span>
       <span class="camp-name">${esc(tx(c.name))}</span>
       <span class="camp-head">${esc(tx(c.head))}</span>
       <span class="camp-bottom"><span class="camp-offer">${esc(tx(c.offer))}</span><span class="camp-cta" style="background:${c.own ? '#1C1B18' : c.accent}">${esc(tx(c.cta))}</span></span>
       <span class="camp-emoji">${c.emoji}</span>
-    </button>`).join('')}</div>`;
+    </button>`).join('')}${cards.map(productCard).join('')}${cards.length ? `<button class="lib-more" data-act="push" data-screen="library"><span>${I.right}</span>${L('Xem tất cả thẻ', 'All cards')}</button>` : ''}</div>
+    ${cards.length ? `<p class="tiny muted lib-note-home">${L('Thẻ tín dụng: thông tin tham khảo từ trang chính thức của ngân hàng, không phải quảng cáo; Goldshell không hợp tác với các ngân hàng này.', 'Credit cards: reference information from the banks\' official pages, not advertising; Goldshell has no partnership with these banks.')}</p>` : ''}`;
 }
 
 /* ---------- full chat ---------- */

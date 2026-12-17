@@ -50,7 +50,8 @@ for (const live of [false, true]) {
         groupInfo(g.id); g.kind = 'direct'; SCREENS.group({ id: g.id }); groupInfo(g.id); g.kind = 'group'; })()`);
       if (live) { a.run(`S.invites = [{ id: 'i1', group_name: 'Trip', emoji: '🌲', invited_by: 'An' }]`); assert.match(a.run(`TABS.groups()`), /inviteAccept/); }
       assert.equal((a.run(`SCREENS.library({})`).match(/class="gsc-card"/g) || []).length, 6, 'library shows 6 cards');
-      assert.match(a.run(`TABS.home()`), /gsc-scroll/, 'home shows the library strip');
+      assert.match(a.run(`TABS.home()`), /top-carousel[^]*gsc-card/, 'credit cards are in the top carousel');
+      assert.doesNotMatch(a.run(`TABS.home()`), /lib-strip/, 'no separate library section on home');
       assert.doesNotMatch(a.run(`campaignCarousel()`), /SaoMai|Lotus|Bamboo/, 'carousel only has Goldshell campaigns');
       a.run(`UI.cmp = ['tcb-everyday', 'acb-visa-gold']; compareSheet(); UI.cmp = []`);
       a.run(`render(); profileSheet(); aboutSheet(); privacySheet(); notifPrefsSheet(); recordSheet(S.informal[0].id); remindSheet(S.informal[0].id); openSettle(S.groups[0].id); groupInfo(S.groups[0].id); addLoanSheet()`);

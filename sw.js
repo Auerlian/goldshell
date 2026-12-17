@@ -1,5 +1,5 @@
 /* Goldshell service worker: offline app shell + push reminders. Bump VERSION on every deploy. */
-const VERSION = 'gs-2025-01-08';
+const VERSION = 'gs-2025-01-09';
 const SHELL = [
   './', 'css/styles.css', 'manifest.webmanifest', 'icon.svg',
   'vendor/supabase-2.120.0.js', 'vendor/qrcode-generator-1.5.2.js',
@@ -13,14 +13,19 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Same-origin GETs: serve from cache, refresh in the background. Everything else (Supabase, Google, fonts) goes to the network.
+// Same-origin GETs: network first, so a new release is used straight away; the cache is only the offline fallback
+// (cache-first served the previous release after each deploy, which broke group sync for one user).
+// Everything else (Supabase, Google, fonts) goes straight to the network.
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(caches.open(VERSION).then(async cache => {
+    const timeout = new Promise(res => setTimeout(() => res(null), 4000));
+    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => null);
+    const first = await Promise.race([net, timeout]);
+    if (first) return first;
     const hit = await cache.match(e.request, { ignoreSearch: url.pathname === '/' || url.pathname.endsWith('index.html') });
-    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return hit || net;
+    return hit || (await net) || Response.error();
   }));
 });
 
