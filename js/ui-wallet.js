@@ -32,17 +32,14 @@ function projectBaseline() {
 }
 
 /* ================= Wallet tab ================= */
-function walletTab() {
-  const ls = Engine.active(S.loans), done = S.loans.filter(l => l.balance <= 0.5);
+/** The black "still to pay" box. Used on the Loans tab and (tappable) on Home. */
+function loanHeroHTML(link) {
+  const ls = Engine.active(S.loans);
   const owe = totalLoanBalance(), paid = totalPaidPrincipal(), orig = sum(S.loans.map(l => l.principal || l.balance));
   const progress = orig ? clamp(1 - owe / orig, 0, 1) : 0;
   const plan = currentPlan(), rec = plan?.rec;
   const debtFree = rec?.debtFree || (() => { const m = Math.max(0, ...ls.map(l => Engine.remMonths(l))); return isFinite(m) && m > 0 ? addMonths(todayISO(), m) : null; })();
-  const nexts = outgoingItems().filter(i => i.kind === 'loan').slice(0, 3);
-  return `<div class="scr">
-    <header class="top"><h1 class="title">${L('Ví vay thông minh', 'Smart Loan Wallet')}</h1><div class="row-flex">${bellBtn()}<button class="icon-btn gold" data-act="addLoan" aria-label="${L('Thêm khoản vay', 'Add loan')}">${I.plus}</button></div></header>
-
-    <section class="card dark hero">
+  return `<section class="card dark hero${link ? ' hero-link' : ''}"${link ? ' data-act="go" data-tab="wallet" role="button" tabindex="0"' : ''}>
       <div class="hero-row">
         <div><span class="muted-l">${L('Bạn còn phải trả', 'You still need to pay')}</span><div class="hero-amt">${vnd(owe)}</div>
         <span class="muted-l">${L('Đã trả', 'Repaid')} <b class="gold-t">${vnd(paid)}</b> ${L('tiền gốc', 'principal')}</span></div>
@@ -53,7 +50,19 @@ function walletTab() {
         <div><span>${L('Mỗi tháng', 'Monthly')}</span><b>${vshort(Engine.mandatory(S.loans))}</b></div>
         <div><span>${L('Tiết kiệm lãi', 'Interest saved')}</span><b class="gold-t">${rec && rec.interestSaved > 0 ? vshort(rec.interestSaved) : '—'}</b></div>
       </div>
-    </section>
+    </section>`;
+}
+function walletTab() {
+  const ls = Engine.active(S.loans), done = S.loans.filter(l => l.balance <= 0.5);
+  const owe = totalLoanBalance(), paid = totalPaidPrincipal(), orig = sum(S.loans.map(l => l.principal || l.balance));
+  const progress = orig ? clamp(1 - owe / orig, 0, 1) : 0;
+  const plan = currentPlan(), rec = plan?.rec;
+  const debtFree = rec?.debtFree || (() => { const m = Math.max(0, ...ls.map(l => Engine.remMonths(l))); return isFinite(m) && m > 0 ? addMonths(todayISO(), m) : null; })();
+  const nexts = outgoingItems().filter(i => i.kind === 'loan').slice(0, 3);
+  return `<div class="scr">
+    <header class="top"><h1 class="title">${L('Ví vay thông minh', 'Smart Loan Wallet')}</h1><div class="row-flex">${bellBtn()}<button class="icon-btn gold" data-act="addLoan" aria-label="${L('Thêm khoản vay', 'Add loan')}">${I.plus}</button></div></header>
+
+    ${loanHeroHTML()}
 
     ${plannerEntry(plan)}
 

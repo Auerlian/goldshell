@@ -22,8 +22,6 @@ function itemRow(it, dir) {
 function homeTab() {
   const inc = incomingItems(), out = outgoingItems();
   const in30 = out.filter(i => !i.due || daysBetween(todayISO(), i.due) <= 30);
-  const unread = notifList().filter(n => !S.read[n.key]).length;
-  const q = dailyQuote();
   return `<div class="scr home">
     <header class="top">
       <div class="brand">${logoMark(30)}<span>Goldshell</span></div>
@@ -34,25 +32,9 @@ function homeTab() {
       <div class="greet-shelly" data-act="openChat">${shelly(70, 'happy', 'bob')}</div>
     </div>
 
+    ${S.loans.length ? loanHeroHTML(true) : ''}
+    ${shellyCard()}
     ${campaignCarousel()}
-
-    <section class="card cream chat-card">
-      <div class="cc-head">${shelly(40, 'wink')}<div class="bubble-sm">${esc(tx(q))}</div></div>
-      <button class="fake-input" data-act="openChat"><span>${L('Nhắn cho Shelly… “Mua cà phê cho Linh 60k”', 'Message Shelly… “Bought Linh a coffee, 60k”')}</span></button>
-      <div class="cc-tools">
-        <button class="tool" data-act="pickFile" aria-label="${L('Tải ảnh', 'Upload')}">${I.clip}</button>
-        <button class="tool" data-act="pickCamera" aria-label="${L('Chụp ảnh', 'Camera')}">${I.camera}</button>
-        <button class="tool" data-act="voiceHome" aria-label="${L('Giọng nói', 'Voice')}">${I.mic}</button>
-        <span class="flex1"></span>
-        <button class="send-btn" data-act="openChat" aria-label="${L('Mở chat', 'Open chat')}">${I.send}</button>
-      </div>
-      <div class="chips wrap">
-        <button class="chip" data-act="starterOpen" data-s="record">✍️ ${L('Ghi khoản mới', 'New record')}</button>
-        <button class="chip" data-act="starterOpen" data-s="split">👥 ${L('Chia tiền nhóm', 'Split a bill')}</button>
-        <button class="chip" data-act="starterOpen" data-s="loan">🏦 ${L('Thêm khoản vay', 'Add a loan')}</button>
-        <button class="chip" data-act="starterOpen" data-s="plan">🧭 ${L('Tư vấn trả nợ', 'Repayment advice')}</button>
-      </div>
-    </section>
 
     <section class="sec">
       <div class="sec-head"><h2>${L('Tiền sắp nhận', 'Money coming in')}</h2><button class="link" data-act="openAgg" data-tab="in">${L('Xem tất cả', 'View all')} ${I.right}</button></div>
@@ -178,4 +160,58 @@ function planBubble() {
     </div>
     ${r.interestSaved > 0 ? `<div class="pc-save">💰 ${L('Tiết kiệm khoảng', 'Saves about')} <b>${vnd(r.interestSaved)}</b> ${L('tiền lãi', 'in interest')}${r.debtFree ? ` · ${L('Hết nợ', 'Debt-free')} ${fmtMonthYear(r.debtFree)}` : ''}</div>` : ''}
   </div>`;
+}
+/* ---------- Shelly assistant card (home) ---------- */
+const QA_ICONS = {   // black outline with a soft gold fill
+  receipt: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 3.5h12V21l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3L6 21z" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5" stroke="#191919" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  people: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7"/><circle cx="16" cy="9" r="2.6" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7"/><path d="M3 19c.5-3.2 2.7-5 5.5-5s5 1.8 5.5 5zM13.6 14.3c.7-.2 1.5-.3 2.4-.3 2.6 0 4.5 1.6 5 4.8h-6.6" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+  coins: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><ellipse cx="9" cy="15" rx="5.5" ry="2.4" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7"/><path d="M3.5 15v3c0 1.3 2.5 2.4 5.5 2.4s5.5-1.1 5.5-2.4v-3" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7"/><ellipse cx="15" cy="7" rx="5.5" ry="2.4" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7"/><path d="M9.5 7v3c0 1.3 2.5 2.4 5.5 2.4s5.5-1.1 5.5-2.4V7M15.5 12.4v2.2c2.7-.1 5-1.1 5-2.4V10" fill="none" stroke="#191919" stroke-width="1.7"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" fill="#F7C543" fill-opacity=".45" stroke="#191919" stroke-width="1.7"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" stroke="#191919" stroke-width="1.7" stroke-linecap="round"/><path d="m9.2 14.6 1.9 1.8 3.8-3.7" fill="none" stroke="#191919" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+const daysWord = n => n <= 0 ? L('hôm nay', 'today') : n === 1 ? L('ngày mai', 'tomorrow') : L(`trong ${n} ngày nữa`, `in ${n} days`);
+/** One short insight from the user's own records; most urgent first. Amounts and deadlines in bold. */
+function homeInsight() {
+  const t = todayISO(), b = s => `<b>${s}</b>`;
+  const out = outgoingItems(), inc = incomingItems();
+  const view = (vi, en, act, extra = '') => ({ label: L(vi, en), act, extra });
+  const overdueOut = out.filter(i => i.status === 'overdue');
+  if (overdueOut.length) {
+    const amt = sum(overdueOut.map(i => i.amount));
+    return { html: L(`Bạn có ${b(vnd(amt))} ${b('đã quá hạn')}.`, `You have ${b(vnd(amt))} ${b('overdue')}.`), action: view('Xem khoản cần trả', 'View upcoming payments', 'openAgg', 'data-tab="out"') };
+  }
+  const soon = out.filter(i => i.due && daysBetween(t, i.due) >= 0 && daysBetween(t, i.due) <= 7);
+  if (soon.length) {
+    const first = Math.min(...soon.map(i => daysBetween(t, i.due)));
+    const amt = sum(soon.filter(i => daysBetween(t, i.due) === first).map(i => i.amount));
+    return { html: L(`Bạn có ${b(vnd(amt))} đến hạn ${b(daysWord(first))}.`, `You have ${b(vnd(amt))} due ${b(daysWord(first))}.`), action: view('Xem khoản sắp trả', 'View upcoming payments', 'openAgg', 'data-tab="out"') };
+  }
+  const late = inc.filter(i => i.status === 'overdue').sort((a, c) => c.amount - a.amount)[0];
+  if (late) {
+    const d = daysBetween(late.due, t);
+    return { html: L(`${b(esc(late.name))} trễ hẹn trả bạn ${b(vnd(late.amount))} ${b(d + ' ngày')}.`, `${b(esc(late.name))} is ${b(d + (d === 1 ? ' day' : ' days'))} late paying you ${b(vnd(late.amount))}.`), action: view('Xem tiền sắp nhận', 'View money coming in', 'openAgg', 'data-tab="in"') };
+  }
+  const coming = inc.filter(i => i.due && daysBetween(t, i.due) >= 0 && daysBetween(t, i.due) <= 7);
+  if (coming.length) return { html: L(`${b(vnd(sum(coming.map(i => i.amount))))} sẽ về với bạn ${b('trong tuần này')}.`, `${b(vnd(sum(coming.map(i => i.amount))))} is coming back to you ${b('this week')}.`), action: view('Xem tiền sắp nhận', 'View money coming in', 'openAgg', 'data-tab="in"') };
+  const orig = sum(S.loans.map(l => l.principal || l.balance)), owe = totalLoanBalance();
+  if (orig && owe < orig) {
+    const p = Math.round((1 - owe / orig) * 100);
+    return { html: L(`Bạn đã trả được ${b(p + '%')} tổng khoản vay. Cứ thế nhé!`, `You've repaid ${b(p + '%')} of your loans. Keep going!`), action: S.finance ? view('Xem kế hoạch trả nợ', 'See your repayment plan', 'push', 'data-screen="planner"') : view('Lập kế hoạch trả nợ', 'Make a repayment plan', 'starterOpen', 'data-s="plan"') };
+  }
+  const nm = S.user.name ? ' ' + esc(S.user.name) : '';
+  return { html: L(`Chào${nm}! Kể Shelly nghe ai nợ ai, hoặc thêm khoản vay. Shelly sẽ ${b('nhớ và nhắc')} giúp bạn.`, `Hi${nm}! Tell me who owes whom, or add a loan, and I'll ${b('keep track and remind you')}.`), action: view('Ghi khoản đầu tiên', 'Record your first debt', 'starterOpen', 'data-s="record"') };
+}
+function shellyCard() {
+  const ins = homeInsight();
+  const qa = (s, icon, vi, en) => `<button class="sh-qa" data-act="starterOpen" data-s="${s}">${QA_ICONS[icon]}<span>${L(vi, en)}</span></button>`;
+  return `<section class="sh-card" aria-label="Shelly">
+    <div class="sh-head"><span class="sh-av">${shelly(42, 'happy')}</span><div><b class="sh-name">Shelly</b><span class="sh-sub">${L('Người bạn đồng hành tài chính', 'Your money companion')}</span></div></div>
+    <div class="sh-insight"><p>${ins.html}</p><button class="sh-ins-act" data-act="${ins.action.act}" ${ins.action.extra}>${esc(ins.action.label)} <span aria-hidden="true">→</span></button></div>
+    <form class="sh-composer" id="homeForm" autocomplete="off">
+      <button type="button" class="sh-ic" data-act="attachMenu" aria-label="${L('Đính kèm ảnh hoặc tệp', 'Attach a photo or file')}">${I.clip}</button>
+      <input id="homeInput" enterkeyhint="send" placeholder="${L('Hỏi hay kể Shelly điều gì…', 'Ask or tell Shelly anything…')}" aria-label="${L('Nhắn cho Shelly', 'Message Shelly')}">
+      <button type="button" class="sh-ic" data-act="voiceHome" aria-label="${L('Nói với Shelly', 'Talk to Shelly')}">${I.mic}</button>
+      <button type="submit" class="sh-send" aria-label="${L('Gửi', 'Send')}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="#F7C543" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </form>
+    <div class="sh-qas">${qa('record', 'receipt', 'Ghi khoản nợ', 'Record a debt')}${qa('split', 'people', 'Chia hoá đơn', 'Split a bill')}${qa('loan', 'coins', 'Thêm khoản vay', 'Add a loan')}${qa('plan', 'calendar', 'Kế hoạch trả nợ', 'Plan repayments')}</div>
+  </section>`;
 }

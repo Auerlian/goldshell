@@ -67,6 +67,13 @@ const A = {
   starterOpen: d => { closeSheet(); openChat(); STARTERS[d.s]?.(); },
   starter: d => STARTERS[d.s]?.(),
   say: d => handleUser(d.text),
+  homeSend: () => { const i = $('#homeInput'); const v = (i?.value || '').trim(); if (!v) return i?.focus(); i.value = ''; openChat(); handleUser(v); },
+  attachMenu: () => openSheet(`<h2 class="sheet-title">${L('Gửi cho Shelly', 'Send to Shelly')}</h2>
+    <div class="pick-list">
+      <button class="pick" data-act="attachPick" data-k="cam"><span class="set-ico">${I.camera}</span><span class="row-main"><b>${L('Chụp ảnh', 'Take a photo')}</b><span class="tiny muted">${L('Hoá đơn, hợp đồng, ảnh chuyển khoản', 'Receipt, contract, transfer screenshot')}</span></span>${I.right}</button>
+      <button class="pick" data-act="attachPick" data-k="file"><span class="set-ico">${I.doc}</span><span class="row-main"><b>${L('Tải ảnh hoặc tệp', 'Upload a photo or file')}</b><span class="tiny muted">${L('Ảnh hoặc PDF', 'Image or PDF')}</span></span>${I.right}</button>
+    </div>`),
+  attachPick: d => { closeSheet(); $(d.k === 'cam' ? '#camInput' : '#fileInput').click(); },
   sendChat: () => { const i = $('#chatInput'); if (!i) return; const v = i.value; i.value = ''; handleUser(v); i.focus(); },
   pickFile: () => $('#fileInput').click(),
   pickCamera: () => $('#camInput').click(),
@@ -283,6 +290,7 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id === 'chatForm') A.sendChat();
   if (e.target.id === 'groupForm') A.groupSend({ gid: e.target.dataset.gid });
+  if (e.target.id === 'homeForm') A.homeSend();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'expText') { e.preventDefault(); A.expNext({ to: 'payer' }); }
