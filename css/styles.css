@@ -778,3 +778,20 @@ body.confirm-page { min-height: 100vh; display: flex; align-items: center; justi
 .dt-row .row-main { flex: 1; }
 .dt-row.total .row-main { align-items: flex-start; }
 .dt-row b.tnum { white-space: nowrap; }
+/* home promo row: card backs are 254×160, so use the compact back (short labels, one benefit) */
+.top-carousel .gsc-long { display: none; }
+.top-carousel .gsc-short { display: inline; }
+.top-carousel .gsc-back-in { padding: 18% 7% 6%; gap: 5px; font-size: 12px; }
+.top-carousel .gsc-strip { top: 6%; height: 9%; }
+.top-carousel .gsc-kv { font-size: 12px; gap: 6px; min-width: 0; }
+.top-carousel .gsc-kv span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-carousel .gsc-kv b { font-size: 12.5px; flex: none; }
+.top-carousel .gsc-ben { flex: 0 0 auto; padding-left: 14px; font-size: 11.5px; line-height: 1.3; }
+.top-carousel .gsc-ben li { -webkit-line-clamp: 2; margin: 0; }
+.top-carousel .gsc-ben li:nth-child(n+2) { display: none; }
+.top-carousel .gsc-foot { margin-top: auto; font-size: 11px; justify-content: flex-end; }
+.top-carousel .gsc-ver { display: none; }
+/* fix: cards had 0 width (auto width + aspect-ratio inside a flex row). 160px tall × 1.586 = 254px */
+.top-carousel .camp { height: 160px; min-height: 0; }
+.top-carousel .gsc-card { flex: 0 0 254px; width: 254px; }
+.top-carousel .gsc-scene { width: 254px; height: 160px; aspect-ratio: auto; }

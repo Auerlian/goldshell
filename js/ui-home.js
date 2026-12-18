@@ -32,7 +32,6 @@ function homeTab() {
       <div class="greet-shelly" data-act="openChat">${shelly(70, 'happy', 'bob')}</div>
     </div>
 
-    ${demoNote()}
     ${S.loans.length ? loanHeroHTML(true) : ''}
     ${shellyCard()}
     ${campaignCarousel()}
@@ -68,8 +67,7 @@ function campaignCarousel() {
       <span class="camp-head">${esc(tx(c.head))}</span>
       <span class="camp-bottom"><span class="camp-offer">${esc(tx(c.offer))}</span><span class="camp-cta" style="background:${c.own ? '#1C1B18' : c.accent}">${esc(tx(c.cta))}</span></span>
       <span class="camp-emoji">${c.emoji}</span>
-    </button>`).join('')}${cards.map(productCard).join('')}${cards.length ? `<button class="lib-more" data-act="push" data-screen="library"><span>${I.right}</span>${L('Xem tất cả thẻ', 'All cards')}</button>` : ''}</div>
-    ${cards.length ? `<p class="tiny muted lib-note-home">${L('Thẻ tín dụng: thông tin tham khảo từ trang chính thức của ngân hàng, không phải quảng cáo; Goldshell không hợp tác với các ngân hàng này.', 'Credit cards: reference information from the banks\' official pages, not advertising; Goldshell has no partnership with these banks.')}</p>` : ''}`;
+    </button>`).join('')}${cards.map(productCard).join('')}${cards.length ? `<button class="lib-more" data-act="push" data-screen="library"><span>${I.right}</span>${L('Xem tất cả thẻ', 'All cards')}</button>` : ''}</div>`;
 }
 
 /* ---------- full chat ---------- */
