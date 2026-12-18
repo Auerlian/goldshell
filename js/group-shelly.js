@@ -173,10 +173,11 @@ const GroupShelly = (() => {
   /* ---------- main entry: called after the user's @shelly message is added ---------- */
   async function handle(g, text) {
     const R = roster(g), clean = strip(text);
-    const pendingMsg = [...g.messages].reverse().find(m => m.type === 'shelly' && m.for === 'me' && m.card?.status === 'open' && m.card.kind === 'ask');
+    let pendingMsg = [...g.messages].reverse().find(m => m.type === 'shelly' && m.for === 'me' && m.card?.status === 'open' && m.card.kind === 'ask');
     const pending = pendingMsg ? { need: pendingMsg.card.need, draft: pendingMsg.card.draft } : null;
     let res = null;
     if (isLive() && navigator.onLine) {
+      UI.shellyBusy = Object.assign(UI.shellyBusy || {}, { [g.id]: true }); render(); scrollGroup();
       try {
         const ctx = g.shellyContext ? g.messages.filter(m => m.type === 'text' && !has(m.text)).slice(-10).map(m => ({ who: R.byId(m.from)?.ref || '?', text: mask(tx(m.text), R) })) : undefined;
         res = await Cloud.aiGroup({ text: mask(clean, R), members: R.list.map(r => r.ref), me: R.me.ref, context: ctx, pending: pending?.draft, lang: S.lang });
@@ -186,6 +187,11 @@ const GroupShelly = (() => {
         if (res?.debt && !res.debt.due && due) res.debt.due = due;
         if (res?.expense && !res.expense.due && due) res.expense.due = due;
       } catch (e) { res = null; }   // no AI key, offline or limit reached → rules
+      // While the AI was thinking, a sync refresh may have replaced S.groups with fresh copies from the server.
+      // Writing the reply to the old object would lose it, so pick up the current one.
+      g = findGroup(g.id) || g;
+      delete UI.shellyBusy[g.id];
+      if (pendingMsg) pendingMsg = g.messages.find(m => m.id === pendingMsg.id) || pendingMsg;
     }
     if (!res) res = rules(clean, g, R, pending);
     if (pendingMsg) { pendingMsg.card.status = 'answered'; if (isLive()) Cloud.setShellyCard(g, pendingMsg.id, { status: 'answered' }).catch(() => { }); }
@@ -207,12 +213,14 @@ const GroupShelly = (() => {
 
   /* ---------- saving a confirmed card ---------- */
   async function confirm(g, msg, auto) {
-    const c = msg.card;
+    let c = msg.card;
     try {
       let target = g, other = null;
       if (c.kind === 'debt' && c.target === 'direct') {
         other = c.from === 'me' ? c.to : c.from;
         target = await directWith(g, other);
+        // opening the private chat refreshes groups from the server: use the current copies
+        g = findGroup(g.id) || g; msg = g.messages.find(m => m.id === msg.id) || msg; c = msg.card;
       }
       const theirs = target === g ? null : target.members.find(m => m.id !== 'me')?.id;
       const map = id => (target === g || id === 'me') ? id : theirs;

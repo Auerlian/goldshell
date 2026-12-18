@@ -51,7 +51,7 @@ function groupScreen({ id }) {
       <button class="icon-btn" data-act="groupInfo" data-id="${g.id}" aria-label="${L('Cài đặt nhóm', 'Group settings')}">${I.users}</button></div>
     <div class="g-balance"><div class="gb-text">${banner}${b.pending ? `<div class="tiny muted">${L(`${b.pending} khoản chờ xác nhận chưa được tính`, `${b.pending} pending expense${b.pending > 1 ? 's' : ''} not counted yet`)}${b.disputed ? ` · ${b.disputed} ${L('đang tranh chấp', 'disputed')}` : ''}</div>` : ''}</div>
       <button class="btn btn-sm btn-gold" data-act="settle" data-id="${g.id}">${L('Quyết toán', 'Settle up')}</button></div>
-    <div class="msgs g-msgs" id="gmsgs">${g.messages.map(m => groupMsg(g, m)).join('')}</div>
+    <div class="msgs g-msgs" id="gmsgs">${g.messages.map(m => groupMsg(g, m)).join('')}${UI.shellyBusy?.[g.id] ? `<div class="msg bot"><span class="bot-av">${shelly(28, 'think')}</span><div class="bubble typing" aria-label="${L('Shelly đang trả lời', 'Shelly is replying')}"><i></i><i></i><i></i></div></div>` : ''}</div>
     ${g.myStatus && g.myStatus !== 'active' ? `<div class="chat-bar"><p class="tiny muted center flex1">${L('Bạn đã rời nhóm này. Lịch sử vẫn được giữ lại.', 'You left this group. Its history is kept.')}</p></div>` : `<div class="chat-bar">
       <button class="tool gold-bg" data-act="groupAdd" data-gid="${g.id}" aria-label="${L('Thêm chi tiêu', 'Add expense')}">${I.plus}</button>
       <button class="tool at-btn" data-act="mentionShelly" aria-label="${L('Hỏi Shelly', 'Ask Shelly')}">@</button>

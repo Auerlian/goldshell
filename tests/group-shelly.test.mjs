@@ -61,3 +61,17 @@ test('multi-payer expenses count in balances; deleted ones do not', () => {
     { type: 'expense', deletedAt: 1, expense: { total: 999000, payer: 'me', shares: { a: 999000 }, confirmations: { a: 'confirmed' } } } ] }).bal`));
   assert.deepEqual(b, { me: 50000, a: -50000 });
 });
+test('signed in: Shelly\'s reply survives a sync refresh that replaces the group while the AI is thinking', async () => {
+  const live = loadApp();
+  live.run(`S.lang = 'en'; navigator.onLine = true; var rendered = 0, render = () => { rendered++; }, scrollGroup = () => {}, afterChange = () => {}, toast = () => {};
+    S.groups = [{ id: 'g9', kind: 'group', members: [{ id: 'me', name: 'Test', role: 'admin' }, { id: 'm_l', name: 'Linh' }, { id: 'm_r', name: 'Ruben' }], messages: [], settlements: [], settleDay: 31 }];
+    var Cloud = { live: true, flush: async () => {}, setShellyCard: async () => {},
+      // the realtime refresh lands while Gemini is still answering: S.groups gets fresh objects
+      aiGroup: async () => { S.groups = JSON.parse(JSON.stringify(S.groups)); return { action: 'expense', expense: { desc: 'Coffee', total: 90000, payers: [{ ref: 'M1', amount: null }], parts: [{ ref: 'M1', mode: 'equal' }, { ref: 'M2', mode: 'equal' }, { ref: 'M3', mode: 'equal' }] } }; } };`);
+  await live.run(`GroupShelly.handle(S.groups[0], '@shelly coffee 90k I paid, split with everyone')`);
+  const msgs = plain(live.run(`findGroup('g9').messages`));
+  assert.equal(msgs.length, 1, 'the reply is on the group that is actually shown and synced');
+  assert.equal(msgs[0].type, 'shelly'); assert.equal(msgs[0].card.kind, 'expense'); assert.equal(msgs[0].card.total, 90000);
+  assert.equal(live.run(`!!UI.shellyBusy.g9`), false, 'the thinking indicator is cleared');
+  assert.ok(live.run('rendered') >= 1, 'the thinking indicator was shown');
+});
