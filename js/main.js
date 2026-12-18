@@ -14,7 +14,8 @@ function bellBtn() {
 function navHTML() {
   const unread = notifList().filter(n => !S.read[n.key]).length;
   const items = [['home', I.home, L('Trang chủ', 'Home')], ['wallet', I.wallet, L('Ví vay', 'Loans')], ['groups', I.users, L('Nhóm', 'Groups')], ['profile', I.user, L('Cá nhân', 'Profile')]];
-  return items.map(([k, ic, lb]) => `<button class="nav-btn ${UI.tab === k ? 'on' : ''}" data-act="go" data-tab="${k}" aria-label="${lb}" ${UI.tab === k ? 'aria-current="page"' : ''}><span class="nav-ic">${ic}</span><span>${lb}</span></button>`).join('');
+  const inv = (isLive() && S.invites?.length) || 0;
+  return items.map(([k, ic, lb]) => `<button class="nav-btn ${UI.tab === k ? 'on' : ''}" data-act="go" data-tab="${k}" aria-label="${lb}" ${UI.tab === k ? 'aria-current="page"' : ''}><span class="nav-ic">${ic}${k === 'groups' && inv ? `<i class="dot-badge sm">${inv}</i>` : ''}</span><span>${lb}</span></button>`).join('');
 }
 
 function render() {

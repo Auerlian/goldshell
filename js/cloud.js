@@ -30,6 +30,7 @@ const Cloud = (() => {
   const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
   const clone = o => JSON.parse(JSON.stringify(o));
   const cacheKey = () => `goldshell.u.${user.id}`;
+  const pendingKey = () => cacheKey() + '.pending';
   const enqueue = fn => (chain = chain.then(fn).catch(e => { console.warn('[cloud]', e); }));
   function check({ data, error }) { if (error) throw error; return data; }
   async function fnCall(name, body) {
@@ -71,6 +72,19 @@ const Cloud = (() => {
     if (!data.session) return 'signedOut';
     user = data.session.user;
     sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && live) location.reload(); });
+    // Unsent changes from the last visit (e.g. the user refreshed right after adding something):
+    // send them first, otherwise loading the server copy would throw them away.
+    if (localStorage.getItem(pendingKey()) && loadCache()) {
+      live = true; dirty = true;
+      try { await push(); } catch (e) { }
+      live = false;
+      if (dirty) {                                    // still offline or failing: keep working from the device copy
+        console.warn('[cloud] could not send pending changes yet; using the device copy');
+        live = true; subscribe(); clearTimeout(timer); timer = setTimeout(() => enqueue(push), 3000);
+        window.addEventListener('online', () => schedule(0));
+        return 'live';
+      }
+    }
     try { await load(); } catch (e) {
       console.warn('[cloud] load failed, using cache', e);
       if (!loadCache()) return 'error';
@@ -79,12 +93,13 @@ const Cloud = (() => {
     subscribe();
     window.addEventListener('online', () => schedule(0));
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else refreshAll(); });
+    window.addEventListener('pagehide', () => flush());
     return 'live';
   }
   async function signOut(everywhere = false) {
     await flush().catch(() => { });
     live = false;
-    localStorage.removeItem(cacheKey()); localStorage.removeItem(cacheKey() + '.synced');
+    localStorage.removeItem(cacheKey()); localStorage.removeItem(cacheKey() + '.synced'); localStorage.removeItem(pendingKey());
     await sb.auth.signOut({ scope: everywhere ? 'global' : 'local' });
     location.reload();
   }
@@ -195,9 +210,10 @@ const Cloud = (() => {
     for (const [col, kind] of Object.entries(KINDS)) for (const r of S[col]) synced.rec[kind][r.id] = JSON.stringify(r);
     for (const g of S.groups) synced.groups[g.id] = clone(g);
   }
-  function schedule(ms = 800) {
+  function schedule(ms = 400) {
     if (!live) return;
     dirty = true; saveCache();
+    try { localStorage.setItem(pendingKey(), '1'); } catch (e) { }
     clearTimeout(timer); timer = setTimeout(() => enqueue(push), ms);
   }
   function flush() { clearTimeout(timer); return enqueue(push); }
@@ -211,6 +227,7 @@ const Cloud = (() => {
       let failed = null;
       for (const g of S.groups) { try { await pushGroup(g); } catch (e) { failed = failed || { g, e }; } }
       saveCache();
+      if (!failed && !dirty) try { localStorage.removeItem(pendingKey()); } catch (e) { }
       if (failed) throw Object.assign(new Error('group sync: ' + (failed.e.message || failed.e)), { group: failed.g });
     } catch (e) {
       dirty = true;
@@ -412,7 +429,9 @@ const Cloud = (() => {
   async function invite(gid, memberId, email) {
     await flush();
     if (!synced.groups[gid]) throw new Error('not_synced');
-    check(await sb.from('group_invites').insert({ group_id: gid, member_id: memberId, email, invited_by: user.id }));
+    // the database creates the invite itself when the member is saved; this is only a fallback
+    const { error } = await sb.from('group_invites').insert({ group_id: gid, member_id: memberId, email, invited_by: user.id });
+    if (error && error.code !== '23505') throw error;
     try { await fnCall('send-email', { type: 'invite', group_id: gid, member_id: memberId }); return { emailed: true }; }
     catch (e) { return { emailed: false, error: e }; }
   }
