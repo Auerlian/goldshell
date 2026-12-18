@@ -38,11 +38,19 @@ function renderLayer() {
   if (top.screen === 'chat' && same) { refreshChat(); return; }
   const scroller = () => layer.querySelector('.layer-body') || layer.querySelector('.g-msgs');
   const prev = same && scroller() ? scroller().scrollTop : null;
+  // group chat: follow new messages only if the reader was already at the bottom
+  const gm = top.screen === 'group' && same ? layer.querySelector('.g-msgs') : null;
+  const atBottom = gm ? gm.scrollHeight - gm.scrollTop - gm.clientHeight < 80 : false;
+  // keep what the user is typing (and the keyboard) when a sync re-renders the chat
+  const gi = gm ? layer.querySelector('#groupInput') : null;
+  const draft = gi ? { v: gi.value, focus: document.activeElement === gi, sel: [gi.selectionStart, gi.selectionEnd] } : null;
   layer.innerHTML = SCREENS[top.screen](top.params);
   layer.dataset.key = key;
   layer.classList.add('open');
   if (top.fresh) { layer.classList.remove('enter'); void layer.offsetWidth; layer.classList.add('enter'); top.fresh = false; }
   if (prev != null && scroller()) scroller().scrollTop = prev;
+  if (atBottom) { const b = layer.querySelector('.g-msgs'); if (b) b.scrollTop = b.scrollHeight; }
+  if (draft) { const ni = layer.querySelector('#groupInput'); if (ni) { ni.value = draft.v; if (draft.focus) { ni.focus({ preventScroll: true }); try { ni.setSelectionRange(...draft.sel); } catch (e) { } } } }
   if (top.screen === 'chat') refreshChat();
   if (top.screen === 'group' && !same) scrollGroup();
 }
@@ -370,6 +378,20 @@ function afterBoot() {
   if (join) { sessionStorage.removeItem('gs.join'); return joinFlow(join); }
   if (Cloud.isNew && Cloud.demoData()) importSheet();
 }
+/* Group chat on phones: keep the composer above the on-screen keyboard (iOS and Android report it via visualViewport). */
+(function keyboardFit() {
+  const vv = window.visualViewport; if (!vv) return;
+  const fit = () => {
+    const ph = document.querySelector('.phone'); if (!ph) return;
+    const typing = document.activeElement?.id === 'groupInput' && window.innerWidth < 520;
+    const kb = typing && window.innerHeight - vv.height > 100;
+    ph.style.height = kb ? `${Math.round(vv.height)}px` : '';
+    ph.classList.toggle('kb-open', kb);
+    if (kb) { window.scrollTo(0, 0); const b = document.querySelector('.g-msgs'); if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 160) b.scrollTop = b.scrollHeight; }
+  };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+  document.addEventListener('focusin', () => setTimeout(fit, 50)); document.addEventListener('focusout', () => setTimeout(fit, 50));
+})();
 (async function init() {
   Products.refresh()?.then(changed => { if (changed && S) render(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

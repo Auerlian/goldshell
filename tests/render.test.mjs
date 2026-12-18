@@ -46,7 +46,8 @@ for (const live of [false, true]) {
           { kind: 'expense', status: 'saved', savedGid: 'g_x', savedMid: 'm_x', desc: 'e', total: 1, payer: 'me', shares: { me: 1 } }];
         for (const from of ['me', o]) for (const card of cards) g.messages.push({ id: uid('msg'), type: 'shelly', from, for: from, text: 't', card });
         g.messages.push({ id: uid('msg'), type: 'expense', from: 'me', deletedAt: 1, expense: { desc: 'gone', total: 1, payer: 'me', shares: { me: 1 }, confirmations: {} } });
-        if (!/sh-bubble/.test(SCREENS.group({ id: g.id }))) throw new Error('shelly not rendered');
+        const html = SCREENS.group({ id: g.id });
+        if (!/gc-run in shelly/.test(html) || !/gc-rec/.test(html)) throw new Error('shelly not rendered');
         groupInfo(g.id); g.kind = 'direct'; SCREENS.group({ id: g.id }); groupInfo(g.id); g.kind = 'group'; })()`);
       if (live) { a.run(`S.invites = [{ id: 'i1', group_name: 'Trip', emoji: '🌲', invited_by: 'An' }]`); assert.match(a.run(`TABS.groups()`), /inviteAccept/); }
       assert.equal((a.run(`SCREENS.library({})`).match(/class="gsc-card"/g) || []).length, 6, 'library shows 6 cards');

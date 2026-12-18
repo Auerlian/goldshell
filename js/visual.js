@@ -57,6 +57,8 @@ const I = {
   camera: ic('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5V17a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17z"/><circle cx="12" cy="12.5" r="3.3"/>'),
   mic: ic('<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>'),
   send: ic('<path d="M5 12h12M12 6l6 6-6 6"/>'),
+  up: ic('<path d="M12 19V5.5M6 11l6-6 6 6"/>'),
+  more: ic('<circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/>'),
   clip: ic('<path d="M20 11.5 12.3 19.2a4.8 4.8 0 0 1-6.8-6.8l7.8-7.8a3.2 3.2 0 0 1 4.5 4.5l-7.6 7.6a1.6 1.6 0 0 1-2.3-2.3l7-7"/>'),
   back: ic('<path d="M15 5l-7 7 7 7"/>'),
   right: ic('<path d="M9 5l7 7-7 7"/>'),
