@@ -180,6 +180,15 @@ Setup needed from the team (free): a Supabase project and a Google Cloud OAuth c
 - **Interactions:** tap or Enter flips the card (3D, 420 ms, reduced-motion aware); bank links and compare checkboxes never flip it; compare 2–4 cards side by side.
 - **Before launch:** legal review of wording, and re-check figures (banks change fees and promotions often).
 
+### 8.4 Formal and informal debts
+
+- **Type and direction are separate.** Formal (`S.loans`: banks, cards, instalments, BNPL) and informal (`S.informal`: people). Direction: informal `dir` = `out` (you owe) or `in` (owed to you); formal debts are always owed by you.
+- **Formal fields:** lender, description, outstanding balance, rate (null = unknown, flagged for confirmation), repayment amount and frequency (monthly, fortnightly, weekly, quarterly; planned at the monthly equivalent), next payment date, schedule, fees (annual, late, early repayment; null = unknown) and payment history.
+- **Informal fields:** only person, amount and direction are required. Arrangement: fixed date, no fixed deadline, when affordable, repayment optional. Optional notes, reminder date, agreed simple interest and partial repayments. Status: pending, confirmed, disputed, paid (settled) or forgiven. Forgiveness is only ever set after the user confirms.
+- **Overdue** applies only to a fixed agreed date. No date is never overdue, in the app or in reminders.
+- **Planning:** required = formal payments + informal debts with a date (as one-off payments in their month). Flexible debts stay visible and are only included if the user turns that on, at a monthly amount they choose. Settled and forgiven debts are excluded. Every plan and stress test lists what it includes.
+- **Migration** (on load, idempotent): records with a date become "fixed date", without one "no fixed deadline". Records that look like a company or are ≥ ₫50M are flagged for the user to confirm as person or formal loan.
+
 ## 9. Open questions for the team
 
 1. Who owns legal review (privacy policy, Decree 13 compliance)?

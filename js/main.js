@@ -48,6 +48,7 @@ function renderLayer() {
 }
 
 function afterChange() {
+  Debts.migrate(S);   // new records get the formal/informal fields
   save();
   const fresh = checkAchievements();
   if (fresh.length) { save(); setTimeout(() => { toast(`🏅 ${L('Thành tích mới', 'New achievement')}: ${tx(fresh[0].name)}`); }, 900); }
@@ -83,6 +84,7 @@ const A = {
   docType: d => docType(d.d),
   receiptOne: d => { pushMsg({ from: 'me', kind: 'text', text: L('Một người nợ tôi', 'One person owes me') }); const desc = d.desc || L('Lẩu (hoá đơn)', 'Hotpot (receipt)'); think(() => startInformal({ dir: 'in', amount: +d.amount || 480000, desc: P(desc, desc), source: 'upload' })); },
   confirmDraft: d => confirmDraft(d.id),
+  proposeForgive: d => { pushMsg({ from: 'me', kind: 'text', text: findInf(d.id)?.person || '' }); proposeForgive('', d.id); },
   cancelDraft: d => cancelDraft(d.id),
   editDraft: d => {
     const m = S.chat.find(x => x.id === d.id); if (!m) return;
@@ -111,7 +113,7 @@ const A = {
   saveRecordForm: () => {
     const v = readRecordForm(); if (!v) return;
     if (UI.flow?.id) Object.assign(findInf(UI.flow.id), v);
-    else { const r = Object.assign({ id: uid('inf'), status: 'pending', created: todayISO(), source: 'manual' }, v); S.informal.push(r); S.undo = { type: 'informal', id: r.id }; }
+    else { const r = Object.assign({ id: uid('inf'), status: 'pending', created: todayISO(), source: 'manual', repayments: [] }, v); S.informal.push(r); S.undo = { type: 'informal', id: r.id }; }
     closeSheet(); afterChange(); toast(L('Đã lưu', 'Saved'));
   },
   deleteRecord: d => confirmSheet(L('Xoá bản ghi này?', 'Delete this record?'), L('Bạn có thể ghi lại sau nếu cần.', 'You can record it again later.'), () => { S.informal = S.informal.filter(r => r.id !== d.id); afterChange(); toast(L('Đã xoá', 'Deleted')); }),
@@ -205,8 +207,10 @@ const A = {
   editLoan: d => { const l = findLoan(d.id); UI.flow = { type: 'loanForm', id: l.id }; openSheet(loanForm(l, 'saveLoanForm', L('Sửa khoản vay', 'Edit loan'), l.id)); },
   saveLoanForm: () => {
     const v = readLoanForm(); if (!v) return;
-    if (UI.flow?.id) { const l = findLoan(UI.flow.id); Object.assign(l, v, { label: kindLabel(v.kind), prepayFee: v.prepayFee ?? 0, prepayUnknown: v.prepayFee == null, methodUnknown: false, rateDerived: false }); if (!l.principal || l.principal < l.balance) l.principal = l.balance; }
-    else { const l = Object.assign({ id: uid('ln'), label: kindLabel(v.kind), principal: v.balance, startDate: todayISO(), paidCycles: [], source: 'manual' }, v, { prepayFee: v.prepayFee ?? 0, prepayUnknown: v.prepayFee == null }); if (!l.endDate) { const m = Engine.estMonths(l); if (isFinite(m)) { l.endDate = dateIn(ymKey(addMonths(todayISO(), m)), l.payDay); l.endEstimated = true; } } S.loans.push(l); S.undo = { type: 'loan', id: l.id }; }
+    const convert = UI.flow?.convertFrom;
+    if (UI.flow?.id) { const l = findLoan(UI.flow.id); Object.assign(l, v, { label: v.label || kindLabel(v.kind), prepayFee: v.prepayFee ?? 0, prepayUnknown: v.prepayFee == null, methodUnknown: false, rateDerived: false }); if (!l.principal || l.principal < l.balance) l.principal = l.balance; }
+    else { const l = Object.assign({ id: uid('ln'), label: v.label || kindLabel(v.kind), principal: v.balance, startDate: todayISO(), paidCycles: [], source: 'manual' }, v, { prepayFee: v.prepayFee ?? 0, prepayUnknown: v.prepayFee == null }); if (!l.endDate) { const m = Engine.estMonths(l); if (isFinite(m)) { l.endDate = dateIn(ymKey(addMonths(todayISO(), m)), l.payDay); l.endEstimated = true; } } S.loans.push(l); S.undo = { type: 'loan', id: l.id }; }
+    if (convert) S.informal = S.informal.filter(r => r.id !== convert);   // the user confirmed it's a formal loan
     closeSheet(); afterChange(); toast(L('Đã lưu khoản vay', 'Loan saved'));
   },
   deleteLoan: d => confirmSheet(L('Xoá khoản vay này?', 'Delete this loan?'), L('Lịch sử thanh toán của khoản này cũng sẽ bị xoá.', 'Its payment history will be removed too.'), () => { S.loans = S.loans.filter(l => l.id !== d.id); S.payments = S.payments.filter(p => p.refId !== d.id); UI.stack.pop(); afterChange(); toast(L('Đã xoá', 'Deleted')); }),
@@ -275,7 +279,7 @@ function confirmSheet(title, body, onYes, danger) {
   openSheet(`<h2 class="sheet-title">${title}</h2><p class="muted">${body}</p><div class="row-btns mt16"><button class="btn btn-ghost" data-act="closeSheet">${L('Huỷ', 'Cancel')}</button><button class="btn ${danger ? 'btn-danger' : 'btn-dark'}" data-act="confirmYes">${L('Đồng ý', 'Confirm')}</button></div>`);
 }
 A.confirmYes = () => { const f = UI.confirmYes; UI.confirmYes = null; closeSheet(); if (f) f(); };
-Object.assign(A, ACCOUNT_ACTIONS, PRODUCT_ACTIONS, GROUP_ACTIONS);
+Object.assign(A, ACCOUNT_ACTIONS, PRODUCT_ACTIONS, GROUP_ACTIONS, DEBT_ACTIONS);
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', e => {
@@ -354,6 +358,7 @@ document.addEventListener('pointerout', e => { const t = e.target.closest('[data
 function startDemoMode() {
   S = loadState();
   if (!S || S.v !== 1) { S = seedState(preLang(), ''); save(); }
+  if (Debts.migrate(S)) save();
   render();
 }
 /** After sign-in and onboarding: pending group invite, import offer, deep-linked tab. */
@@ -376,7 +381,7 @@ function afterBoot() {
   }
   if (!Cloud.enabled) return startDemoMode();
   const mode = await Cloud.boot();
-  if (mode === 'live') { render(); if (S.onboarded) afterBoot(); return; }
+  if (mode === 'live') { if (Debts.migrate(S)) save(); render(); if (S.onboarded) afterBoot(); return; }
   if (mode === 'error') { sessionStorage.setItem('gs.loginError', 'load_failed'); }
   if (localStorage.getItem('gs.mode') === 'demo') return startDemoMode();
   S = null; render();

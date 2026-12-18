@@ -232,8 +232,21 @@ const NLP = (() => {
   }
 
   /* ---------- intent ---------- */
+  /* ---------- informal repayment arrangements ---------- */
+  const FORGIVE_RE = /(khong can tra|khoi tra|khong phai tra|cho luon|xoa no|tha no|khong lay lai|forgive|forgave|forgiven|(don'?t|do not|doesn'?t|does not|won'?t) (need|have) to pay (\w+ )?back|no need to pay (\w+ )?back|(need|have) to pay (\w+ )?back any ?more|let (\w+ )?off|write (it|that) off|call it even|consider it a gift)/;
+  const REPAY_RE = /(paid (me |you |him |her |them )?back|repaid|gave (me )?back|tra lai|tra bot|tra truoc|da tra (cho )?(toi|minh|tui|em)|tra (cho )?(toi|minh|tui|em) (roi|bot|truoc|mot phan))/;
+  /** 'affordable' | 'optional' | 'none' | null (a date is handled by due()) */
+  function arrangement(text) {
+    const n = norm(text);
+    if (/khi nao co tien|khi co tien|khi co dieu kien|khi nao (tien )?du|when (i|we|they|he|she) can( afford)?|when affordable|whenever (i|they) can|when (i|they) have (the )?money|co thi tra/.test(n)) return 'affordable';
+    if (/khong bat buoc|khong can tra cung duoc|tra hay khong|tuy (ban|minh|em|toi)|optional|no need to pay|don'?t have to pay|if (i|they) want/.test(n)) return 'optional';
+    if (/khong (co )?(han|hen)|chua (hen|biet)|no (fixed )?(due )?(date|deadline)|no deadline|bao gio cung duoc|whenever/.test(n)) return 'none';
+    return null;
+  }
   function intent(text) {
     const n = norm(text);
+    if (FORGIVE_RE.test(n)) return 'forgive';
+    if (REPAY_RE.test(n) && amount(text)) return 'repay';
     if (/^(undo|hoan tac|huy (ban ghi|khoan) (vua|cuoi))/.test(n) || /\b(undo|hoan tac)\b/.test(n)) return 'undo';
     if (/\b(la gi|what is|what's|whats|giai thich|explain|nghia la|meaning|nghia)\b/.test(n)) return 'explain';
     if (/vi sao|tai sao|\bwhy\b/.test(n)) return 'why';
@@ -261,5 +274,5 @@ const NLP = (() => {
   ];
   const explain = text => { const n = norm(text); for (const [re, p] of GLOSSARY) if (re.test(n)) return p; return null; };
 
-  return { norm, amounts, amount, due, noDate, lender, rate, method, term, payDay, parseLoan, parseInformal, describe, finance, intent, explain };
+  return { arrangement, FORGIVE_RE, norm, amounts, amount, due, noDate, lender, rate, method, term, payDay, parseLoan, parseInformal, describe, finance, intent, explain };
 })();

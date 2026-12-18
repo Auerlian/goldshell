@@ -28,6 +28,21 @@ function nextPayDate(payDay: number, today: string) {
   return d >= today ? d : (m === 12 ? mk(y + 1, 1) : mk(y, m + 1));
 }
 
+/** Same rule as the app (js/debts.js): original + agreed simple interest − repayments. */
+function outstanding(r: Record<string, any>) {
+  const reps = (r.repayments ?? []).slice().sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)));
+  const repaid = reps.reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+  let interest = 0;
+  const rate = Number(r.interestRate || 0);
+  if (rate > 0 && r.created) {
+    const days = (a: string, b: string) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 864e5));
+    let principal = Number(r.amount), from = r.created as string;
+    const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    for (const p of reps) { interest += principal * rate / 100 * days(from, p.date) / 365; principal = Math.max(0, principal - Number(p.amount)); from = p.date; }
+    interest += principal * rate / 100 * days(from, today) / 365;
+  }
+  return Math.max(0, Math.round(Number(r.amount) + Math.round(interest) - repaid));
+}
 function itemsFor(mine: Rec[], waiting: number, today: string, horizon: string, snooze: Record<string, string>): Item[] {
   const out0: Item[] = [];
   // fictional demo records are labelled so nobody mistakes them for real debts
@@ -42,8 +57,12 @@ function itemsFor(mine: Rec[], waiting: number, today: string, horizon: string, 
     out.push({ demo: tag(r), kind: "loan", due, text: { vi: `${l.provider}: ${amt} đến hạn ${dm(due)}`, en: `${l.provider}: ${amt} due ${dm(due)}` } });
   }
   for (const r of mine.filter((r) => r.kind === "informal")) {
-    const x = r.data;
-    if (x.status === "paid" || !x.due) continue;
+    const x = { ...r.data, amount: outstanding(r.data) };
+    if (["paid", "forgiven"].includes(x.status) || x.amount <= 0) continue;
+    if (x.reminder && x.reminder === today) out.push({ demo: tag(r), kind: "out", due: today, text: { vi: `Nhắc: ${x.person} · ${vnd(x.amount)}`, en: `Reminder: ${x.person} · ${vnd(x.amount)}` } });
+    // only agreed dates can be due or overdue; flexible arrangements are never chased
+    const fixed = (x.arrangement ?? (x.due ? "fixed" : "none")) === "fixed" && !!x.due;
+    if (!fixed) continue;
     if (x.dir === "out" && x.due <= horizon && x.due >= today) out.push({ demo: tag(r), kind: "out", due: x.due, text: { vi: `Trả ${x.person} ${vnd(x.amount)} trước ${dm(x.due)}`, en: `Pay ${x.person} ${vnd(x.amount)} by ${dm(x.due)}` } });
     if (x.dir === "in" && x.due < today) out.push({ demo: tag(r), kind: "overdue", due: x.due, text: { vi: `${x.person} còn nợ bạn ${vnd(x.amount)} (hạn ${dm(x.due)})`, en: `${x.person} still owes you ${vnd(x.amount)} (due ${dm(x.due)})` } });
   }

@@ -27,7 +27,7 @@ const DemoData = (() => {
   ];
   /* Informal debts. dueIn null = no fixed date (flexible). */
   const INFORMAL = [
-    { key: 'mum', cat: 'family', dir: 'out', person: 'Mẹ', amount: 2e6, desc: P('Mượn tiền tiêu tháng này', 'Borrowed for this month\'s expenses'), dueIn: null, terms: P('Trả khi nào có tiền, không tính lãi', 'Pay back whenever you can, no interest'), status: 'confirmed' },
+    { key: 'mum', cat: 'family', dir: 'out', person: 'Mẹ', amount: 2e6, desc: P('Mượn tiền tiêu tháng này', 'Borrowed for this month\'s expenses'), dueIn: null, arr: 'affordable', terms: P('Trả khi nào có tiền, không tính lãi', 'Pay back whenever you can, no interest'), status: 'confirmed' },
     { key: 'dad', cat: 'family', dir: 'out', person: 'Bố', amount: 5e6, desc: P('Mượn đặt cọc phòng trọ', 'Borrowed for the room deposit'), dueIn: 60, terms: P('Linh hoạt: khoảng 1 triệu mỗi tháng', 'Flexible: about ₫1M a month'), status: 'confirmed' },
     { key: 'sister', cat: 'family', dir: 'out', person: 'Chị gái', amount: 500000, desc: P('Mượn mua quà sinh nhật', 'Borrowed for a birthday gift'), dueIn: 10, terms: null, status: 'confirmed' },
     { key: 'prof_minh', cat: 'personal', dir: 'out', person: 'Thầy Minh', amount: 1e6, desc: P('Mượn mua sách chuyên ngành', 'Borrowed for course books'), dueIn: 14, terms: null, status: 'confirmed' },
@@ -52,8 +52,8 @@ const DemoData = (() => {
       const cycles = [];
       for (let k = d.paid; k >= 1; k--) cycles.push(shiftYM(tm, -k));
       if (payDay < tday) cycles.push(tm);
-      const l = { id: 'demo_ln_' + d.key, demo: true, source: 'demo', category: d.cat, provider: d.provider, kind: d.kind, label: d.label,
-        balance: d.balance, rate: d.rate, method: d.method, monthly, payDay, prepayFee: d.prepayFee, principal: d.principal || 0,
+      const l = { id: 'demo_ln_' + d.key, demo: true, source: 'demo', type: 'formal', frequency: 'monthly', fees: { annual: null, latePct: null, lateMin: null }, category: d.cat, provider: d.provider, kind: d.kind, label: d.label,
+        balance: d.balance, rate: d.rate, method: d.method, monthly, payment: monthly, payDay, prepayFee: d.prepayFee, principal: d.principal || 0,
         startDate: dateIn(shiftYM(tm, -cycles.length), payDay), endDate: null, endEstimated: false, paidCycles: cycles.slice(), notes: '' };
       // walk backwards from today's balance to rebuild the balance before each payment
       let bal = l.balance; const hist = [];
@@ -70,8 +70,8 @@ const DemoData = (() => {
         interest: Math.round(h.interest), principalPart: Math.round(h.principalPart), date: dateIn(h.cycle, Math.max(1, payDay - 1)), onTime: true, method: 'manual' });
       loans.push(l);
     }
-    const informal = INFORMAL.map(d => ({ id: 'demo_inf_' + d.key, demo: true, source: 'demo', category: d.cat, dir: d.dir, person: d.person,
-      amount: d.amount, desc: d.desc, terms: d.terms, due: d.dueIn == null ? null : addDays(today, d.dueIn), noDue: d.dueIn == null,
+    const informal = INFORMAL.map(d => ({ id: 'demo_inf_' + d.key, demo: true, source: 'demo', type: 'informal', category: d.cat, dir: d.dir, person: d.person,
+      amount: d.amount, desc: d.desc, terms: d.terms, arrangement: d.arr || (d.dueIn == null ? 'none' : 'fixed'), repayments: [], due: d.dueIn == null ? null : addDays(today, d.dueIn), noDue: d.dueIn == null,
       status: d.status, created }));
     return { loans, informal, payments, finance: Object.assign({}, FINANCE), builtOn: today };
   }

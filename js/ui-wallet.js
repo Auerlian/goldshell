@@ -41,7 +41,7 @@ function loanHeroHTML(link) {
   const debtFree = rec?.debtFree || (() => { const m = Math.max(0, ...ls.map(l => Engine.remMonths(l))); return isFinite(m) && m > 0 ? addMonths(todayISO(), m) : null; })();
   return `<section class="card dark hero${link ? ' hero-link' : ''}"${link ? ' data-act="go" data-tab="wallet" role="button" tabindex="0"' : ''}>
       <div class="hero-row">
-        <div><span class="muted-l">${L('Bạn còn phải trả', 'You still need to pay')}</span><div class="hero-amt">${vnd(owe)}</div>
+        <div><span class="muted-l">${L('Khoản vay còn phải trả', 'Loans still to pay')}</span><div class="hero-amt">${vnd(owe)}</div>
         <span class="muted-l">${L('Đã trả', 'Repaid')} <b class="gold-t">${vnd(paid)}</b> ${L('tiền gốc', 'principal')}</span></div>
         ${Charts.ring(progress, 78, 9, '#FFC400', '#3A3833', `${Math.round(progress * 100)}%`)}
       </div>
@@ -64,6 +64,7 @@ function walletTab() {
 
     ${demoNote()}
     ${loanHeroHTML()}
+    ${debtTotalsHTML()}
 
     ${plannerEntry(plan)}
 
@@ -81,11 +82,12 @@ function walletTab() {
     </section>
 
     <section class="sec">
-      <div class="sec-head"><h2>${L('Các khoản vay', 'Your loans')} <span class="count">${ls.length}</span></h2><button class="link" data-act="openAgg" data-tab="out">${L('Thống kê', 'Statistics')} ${I.right}</button></div>
+      <div class="sec-head"><h2>${I.wallet} ${L('Khoản vay chính thức', 'Formal debts')} <span class="count">${ls.length}</span></h2><button class="link" data-act="openAgg" data-tab="out">${L('Thống kê', 'Statistics')} ${I.right}</button></div>
       <div class="loan-list">${ls.map(loanCard).join('')}${done.map(l => `<div class="loan-card done" data-act="push" data-screen="loan" data-id="${l.id}"><div class="lc-top"><b>${esc(l.provider)}</b><span class="pill green">${L('Đã trả xong 🎉', 'Paid off 🎉')}</span></div></div>`).join('')}</div>
       <button class="btn btn-ghost btn-block mt12" data-act="addLoan">${I.plus} ${L('Thêm khoản vay', 'Add a loan')}</button>
     </section>
 
+    ${informalSection()}
     <section class="card soft-tile" data-act="push" data-screen="stress">
       <span class="tile-ico" style="background:#E3F1FF">${I.umbrella}</span>
       <span class="row-main"><b>${L('Thử cú sốc tài chính', 'Financial stress test')}</b><span class="row-meta">${L('Nếu mất việc hoặc lãi tăng, tiền dự phòng đủ dùng bao lâu?', 'If you lose income or rates rise, how long will your money last?')}</span></span>${I.right}
@@ -96,7 +98,7 @@ function walletTab() {
 function loanCard(l) {
   const n = nextDue(l), er = Engine.effRate(l), p = l.principal ? clamp(1 - l.balance / l.principal, 0, 1) : 0;
   return `<div class="loan-card" data-act="push" data-screen="loan" data-id="${l.id}">
-    <div class="lc-top"><span class="lc-name"><b>${esc(l.provider)}${DemoData.isDemo(l) ? ' ' + demoTag() : ''}</b><span class="row-meta">${esc(tx(l.label))}</span></span><span class="pill ${er >= 25 ? 'coral' : er >= 15 ? 'gold' : 'grey'}">${L('Chi phí', 'Cost')} ≈${pct(er, 0)}/${L('năm', 'yr')}</span></div>
+    <div class="lc-top"><span class="lc-name"><b>${esc(l.provider)}${DemoData.isDemo(l) ? ' ' + demoTag() : ''}</b><span class="row-meta">${esc(tx(l.label))}</span></span>${l.rate == null ? `<span class="pill gold">${L('Chưa rõ lãi suất', 'Rate unknown')}</span>` : `<span class="pill ${er >= 25 ? 'coral' : er >= 15 ? 'gold' : 'grey'}">${L('Chi phí', 'Cost')} ≈${pct(er, 0)}/${L('năm', 'yr')}</span>`}</div>
     <div class="lc-mid"><div><span class="muted tiny">${L('Bạn còn phải trả', 'You still need to pay')}</span><b class="lc-amt">${vnd(l.balance)}</b></div><div class="r"><span class="muted tiny">${L('Kỳ tới', 'Next')}</span><b>${vshort(Engine.dueAmount(l))} · ${fmtDate(n.date)}</b></div></div>
     <div class="prog"><i style="width:${p * 100}%"></i></div>
   </div>`;
@@ -156,7 +158,7 @@ function aggIn() {
 function aggOut() {
   const items = outgoingItems();
   const ls = Engine.active(S.loans);
-  const infOut = S.informal.filter(r => r.dir === 'out' && r.status !== 'paid');
+  const infOut = Debts.owe().map(r => Object.assign({}, r, { amount: Debts.outstanding(r) }));
   const grp = items.filter(i => i.kind === 'group');
   const rows = [...ls.map(l => ({ label: `${esc(l.provider)} <span class="tiny muted">${esc(tx(l.label))}</span>`, v: l.balance, color: '#1C1B18' })), ...(infOut.length ? [{ label: L('Bạn bè & người thân', 'Friends & family'), v: sum(infOut.map(r => r.amount)), color: '#F59C86' }] : []), ...(grp.length ? [{ label: L('Nhóm', 'Groups'), v: sum(grp.map(i => i.amount)), color: '#B9A8FF' }] : [])].sort((a, b) => b.v - a.v);
   const hist = S.payments.filter(p => p.kind === 'loan' || p.kind === 'paid').sort((a, b) => b.date.localeCompare(a.date));
@@ -197,10 +199,13 @@ function loanScreen({ id }) {
       <summary><b>${L('Chi tiết hợp đồng', 'Contract details')}</b>${I.down}</summary>
       <div class="kv">
         <div><span>${L('Số tiền vay ban đầu', 'Original amount')}</span><b>${vnd(l.principal)}</b></div>
-        <div><span>${L('Lãi suất', 'Interest rate')}</span><b>${pct(l.rate)}/${L('năm', 'yr')}${l.rateDerived ? flag(L('ước tính', 'estimated')) : ''}</b></div>
+        <div><span>${L('Lãi suất', 'Interest rate')}</span><b>${l.rate == null ? flag(L('chưa rõ – hãy xác nhận', 'unknown – please confirm')) : pct(l.rate) + '/' + L('năm', 'yr')}${l.rateDerived ? flag(L('ước tính', 'estimated')) : ''}</b></div>
+        <div><span>${L('Số tiền mỗi kỳ', 'Repayment')}</span><b>${vnd(l.payment || l.monthly)} · ${{ monthly: L('hàng tháng', 'monthly'), fortnightly: L('2 tuần/lần', 'every 2 weeks'), weekly: L('hàng tuần', 'weekly'), quarterly: L('hàng quý', 'quarterly') }[l.frequency || 'monthly']}</b></div>
+        <div><span>${L('Phí thường niên', 'Annual fee')}</span><b>${l.fees?.annual != null ? vnd(l.fees.annual) : flag(L('chưa rõ', 'unknown'))}</b></div>
+        <div><span>${L('Phí trễ hạn', 'Late fee')}</span><b>${l.fees?.latePct != null ? pct(l.fees.latePct, 1) : flag(L('chưa rõ', 'unknown'))}</b></div>
         <div><span>${L('Cách tính lãi', 'Interest method')}</span><b>${l.method === 'flat' ? L('Lãi phẳng', 'Flat rate') : L('Dư nợ giảm dần', 'Reducing balance')}${l.methodUnknown ? flag(L('chưa xác nhận', 'unconfirmed')) : ''}</b></div>
         <div><span>${L('Chi phí thực tế hiện tại', 'Current effective cost')}</span><b>~${pct(Engine.effRate(l))}/${L('năm', 'yr')}</b></div>
-        <div><span>${L('Ngày trả hàng tháng', 'Due every month on')}</span><b>${L('Ngày', 'Day')} ${l.payDay}</b></div>
+        <div><span>${L('Kỳ trả tiếp theo', 'Next payment date')}</span><b>${fmtDate(nextDue(l).date, true)}</b></div>
         <div><span>${L('Phí trả trước hạn', 'Early repayment fee')}</span><b>${l.prepayUnknown ? flag(L('chưa có thông tin', 'not provided')) : pct(l.prepayFee || 0, 1)}</b></div>
         <div><span>${L('Ngày kết thúc', 'Final repayment')}</span><b>${l.endDate ? fmtDate(l.endDate, true) : L('Không cố định (thẻ)', 'Revolving (card)')}${l.endEstimated ? flag(L('ước tính', 'estimate')) : ''}</b></div>
         <div><span>${L('Nguồn dữ liệu', 'Data source')}</span><b>${{ chat: L('Shelly chat', 'Shelly chat'), upload: L('Ảnh hợp đồng (mô phỏng)', 'Contract photo (simulated)'), manual: L('Nhập tay', 'Manual'), seed: L('Dữ liệu mẫu', 'Sample data') }[l.source] || '—'}</b></div>
@@ -256,7 +261,8 @@ function plannerScreen(params) {
       <button class="btn btn-ghost" data-act="push" data-screen="stress">${I.umbrella} ${L('Thử cú sốc', 'Stress test')}</button>
       <button class="btn btn-ghost" data-act="askShelly">${I.chat} ${L('Hỏi Shelly', 'Ask Shelly')}</button>
     </div>
-    ${UI.showWhy ? whyPanel(p) : ''}`;
+    ${UI.showWhy ? whyPanel(p) : ''}
+    ${planIncludesHTML(p)}`;
   }
   return head + `<div class="layer-body">${demoNote()}${seg}${scen}${body}
     <p class="tiny muted mt16 center">${L('Gợi ý mang tính tham khảo, được tính bằng công thức minh bạch – không phải tư vấn đầu tư. Ưu đãi đối tác không ảnh hưởng kết quả.', 'Guidance only, calculated with transparent formulas – not investment advice. Partner offers never influence results.')}</p></div>`;
@@ -338,5 +344,6 @@ function stressBody(sc) {
       <div><span>${L('Tiền dự phòng sau khoản chi bất ngờ', 'Savings after one-off cost')}</span><b>${vnd(st.liquid)}</b></div>
       <div class="hl"><span>${L('Thiếu hụt mỗi tháng', 'Monthly gap')}</span><b class="${st.binding ? 'coral-t' : ''}">${st.binding ? vnd(st.deficit) : L('Không thiếu', 'None')}</b></div>
     </div><p class="tiny muted mt8">${L('Công thức: thời gian = tiền dự phòng còn lại ÷ thiếu hụt mỗi tháng. Tiền người khác nợ bạn không được tính. Lãi tăng chỉ áp dụng cho khoản vay dư nợ giảm dần.', 'Formula: months = remaining savings ÷ monthly gap. Money owed to you is not counted. Rate rises apply to reducing-balance loans only.')}</p></div></div>
+    ${planIncludesHTML(currentPlan(), false)}
     <button class="btn btn-gold btn-block mt12" data-act="applyScenario">${L('Dùng cú sốc này cho kế hoạch trả nợ', 'Use this shock in my repayment plan')}</button>`;
 }

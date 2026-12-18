@@ -21,9 +21,15 @@ function notifList() {
       body: n.overdue ? L(`Bạn cần trả ${vnd(Engine.dueAmount(l))}. Nếu đang khó khăn, Shelly có thể cùng bạn xem lại kế hoạch – không sao cả.`, `You need to pay ${vnd(Engine.dueAmount(l))}. If things are tight, Shelly can review your plan with you – it's okay.`) : reminderText(l.provider, Engine.dueAmount(l), n.date),
       actions: [['quickPay', L('Trả ngay', 'Pay now'), { kind: 'loan', id: l.id }, 'gold'], ['snooze', L('Nhắc tôi sau', 'Remind me later'), { key }], ['push', L('Xem chi tiết', 'Details'), { screen: 'loan', id: l.id }]] });
   }
-  for (const r of S.informal.filter(r => r.status !== 'paid' && r.due)) {
+  for (let r of Debts.open(S.informal)) {
+    // a reminder date the user set, for any arrangement
+    if (r.reminder && r.reminder <= t && !snoozed(`rem:${r.id}`)) out.push({ key: `rem:${r.id}`, type: 'due', ts: Date.now(), icon: I.bell, color: '#FFF5D6',
+      title: r.dir === 'out' ? L(`Nhắc: khoản nợ ${r.person}`, `Reminder: ${r.person}`) : L(`Nhắc: ${r.person} nợ bạn`, `Reminder: ${r.person} owes you`), body: `${vnd(Debts.outstanding(r))} · ${Debts.statusLabel(r).t}`,
+      actions: [['recordSheet', L('Xem chi tiết', 'Details'), { id: r.id }, 'gold'], ['snooze', L('Nhắc tôi sau', 'Remind me later'), { key: `rem:${r.id}` }]] });
+    if (!Debts.isFixed(r)) continue;   // no agreed date: never "due" or "overdue"
     const d = daysBetween(t, r.due), key = `inf:${r.id}`;
     if (snoozed(key)) continue;
+    r = Object.assign({}, r, { amount: Debts.outstanding(r) });
     if (r.dir === 'out' && d <= rd) out.push({ key, type: d < 0 ? 'overdue' : 'due', ts: Date.now() - d * 1000, icon: I.outArrow, color: '#FDE7E2', title: d < 0 ? L(`Quá hạn trả ${r.person}`, `Overdue: ${r.person}`) : L(`Sắp trả ${r.person}`, `Pay ${r.person} soon`), body: reminderText(r.person, r.amount, r.due),
       actions: [['quickPay', L('Trả ngay', 'Pay now'), { kind: 'informal', id: r.id }, 'gold'], ['snooze', L('Nhắc tôi sau', 'Remind me later'), { key }], ['recordSheet', L('Xem chi tiết', 'Details'), { id: r.id }]] });
     if (r.dir === 'in' && d < 0) out.push({ key, type: 'owed', ts: Date.now() - 2e6, icon: I.inArrow, color: '#E3F5EA', title: L(`${r.person} chưa trả ${vshort(r.amount)}`, `${r.person} hasn't paid ${vshort(r.amount)} yet`), body: L(`${tx(r.desc)} · hẹn ${fmtDate(r.due)}. Gửi lời nhắc nhẹ nhàng, riêng tư?`, `${tx(r.desc)} · due ${fmtDate(r.due)}. Send a gentle, private reminder?`),
@@ -97,7 +103,7 @@ function payTarget(ds) {
     const fee = (l.prepayFee || 0) / 100, amt = Math.min(+ds.amount, Math.round(l.balance * (1 + fee)));
     return { kind: 'extra', id: l.id, name: l.provider, amount: amt, fee: Math.round(amt - amt / (1 + fee)), account: `${l.provider} · ${L('Trả trước hạn', 'Early repayment')}`, memo: `GS ${l.provider.replace(/\s/g, '').toUpperCase()} TRA TRUOC` };
   }
-  if (ds.kind === 'informal') { const r = findInf(ds.id); if (!r) return null; return { kind: 'informal', id: r.id, name: r.person, amount: r.amount, due: r.due, account: `${NLP.norm(r.person).toUpperCase()} · ••• ${(r.id.charCodeAt(4) * 97 % 1000).toString().padStart(3, '0')} (${L('mô phỏng', 'simulated')})`, memo: `GS ${NLP.norm(tx(r.desc)).toUpperCase().slice(0, 18)}` }; }
+  if (ds.kind === 'informal') { const r = findInf(ds.id); if (!r) return null; return { kind: 'informal', id: r.id, name: r.person, amount: Debts.outstanding(r), due: r.due, account: `${NLP.norm(r.person).toUpperCase()} · ••• ${(r.id.charCodeAt(4) * 97 % 1000).toString().padStart(3, '0')} (${L('mô phỏng', 'simulated')})`, memo: `GS ${NLP.norm(tx(r.desc)).toUpperCase().slice(0, 18)}` }; }
   if (ds.kind === 'group') { const g = findGroup(ds.gid); const nm = memberName(g, ds.to); return { kind: 'group', gid: g.id, to: ds.to, name: nm, amount: +ds.amount, account: `${NLP.norm(nm).toUpperCase()} · ••• 789 (${L('mô phỏng', 'simulated')})`, memo: `GS ${NLP.norm(g.name).toUpperCase().slice(0, 16)}` }; }
   return null;
 }
@@ -159,8 +165,8 @@ function applyPayment() {
     if (S.finance) { const plan = Engine.plan(S.loans, S.finance, 'interest', null); const fromSavings = Math.max(0, t.amount - Math.max(0, plan.capacity)); S.finance.savings = Math.max(0, S.finance.savings - fromSavings); S.finance.extraPaid = { ym: ymKey(today), amount: t.amount }; }
     f.paidOff = l.balance <= 0.5; f.remaining = totalOwed();
   } else if (t.kind === 'informal') {
-    const r = findInf(t.id); r.status = 'paid'; r.paidAt = today;
-    S.payments.push({ id: uid('pay'), kind: 'paid', refId: r.id, name: r.person, amount: r.amount, date: today, onTime: !r.due || today <= r.due, method: 'quickpay' });
+    const r = findInf(t.id); r.repayments = (r.repayments || []).concat([{ id: uid('rp'), amount: t.amount, date: today, note: 'Quick Pay' }]); if (Debts.outstanding(r) <= 0) { r.status = 'paid'; r.paidAt = today; }
+    S.payments.push({ id: uid('pay'), kind: 'paid', refId: r.id, name: r.person, amount: t.amount, date: today, onTime: !r.due || today <= r.due, method: 'quickpay' });
   } else if (t.kind === 'group') {
     recordSettlement(t.gid, 'me', t.to, t.amount, false);
   }
@@ -296,52 +302,39 @@ function renderOnboarding() {
 }
 
 /* ================= Sheets: records, loans, finance, profile ================= */
-function recordSheet(id) {
-  const r = findInf(id); if (!r) return;
-  const st = recStatus(r);
-  const stLabel = { confirmed: L('Đã xác nhận', 'Confirmed'), pending: L('Chờ xác nhận', 'Pending'), disputed: L('Bị báo chưa đúng', 'Disputed'), overdue: L('Quá hạn', 'Overdue'), paid: r.dir === 'in' ? L('Đã nhận', 'Received') : L('Đã trả', 'Paid') }[st];
-  const acts = [];
-  if (st !== 'paid' && r.dir === 'in') { acts.push(`<button class="btn btn-gold btn-block" data-act="markReceived" data-id="${r.id}">${I.check} ${L('Đã nhận tiền', 'Mark as received')}</button>`); acts.push(`<button class="btn btn-ghost btn-block mt8" data-act="remind" data-id="${r.id}">${I.bell} ${L(`Nhắc nhẹ ${r.person}`, `Nudge ${r.person}`)}</button>`); }
-  if (st !== 'paid' && r.dir === 'out') acts.push(`<button class="btn btn-gold btn-block" data-act="quickPay" data-kind="informal" data-id="${r.id}">${I.bolt} ${L('Trả ngay', 'Pay now')}</button>`);
-  if (r.status === 'pending' || r.status === 'disputed') acts.push(`<button class="btn btn-ghost btn-block mt8" data-act="shareConfirm" data-id="${r.id}">${I.link} ${L('Gửi link xác nhận', 'Send confirmation link')}</button>`);
-  openSheet(`<div class="rec-head">${avatar(r.person, 52)}<div><span class="pill ${r.dir === 'in' ? 'green' : 'coral'}">${r.dir === 'in' ? L('Người khác nợ bạn', 'Owes you') : L('Bạn nợ', 'You owe')}</span><h2>${esc(r.person)} ${DemoData.isDemo(r) ? demoTag() : ''}</h2></div></div>
-    <div class="ccard-amt">${vnd(r.amount)}</div>
-    <div class="kv"><div><span>${L('Nội dung', 'For')}</span><b>${esc(tx(r.desc))}</b></div><div><span>${r.dir === 'in' ? L('Ngày nhận', 'Expected') : L('Ngày cần trả', 'Due date')}</span><b>${r.due ? fmtDate(r.due, true) : L('Không hẹn', 'No date')}</b></div><div><span>${L('Trạng thái', 'Status')}</span><b>${stLabel}${r.paidAt ? ' · ' + fmtDate(r.paidAt) : ''}</b></div><div><span>${L('Ghi ngày', 'Recorded')}</span><b>${fmtDate(r.created, true)}</b></div>${r.terms ? `<div><span>${L('Thoả thuận', 'Arrangement')}</span><b>${esc(tx(r.terms))}</b></div>` : ''}</div>
-    <div class="mt16">${acts.join('')}</div>
-    <div class="row-btns mt12"><button class="btn btn-ghost" data-act="editRecord" data-id="${r.id}">${I.edit} ${L('Sửa', 'Edit')}</button><button class="btn btn-ghost danger" data-act="deleteRecord" data-id="${r.id}">${I.trash} ${L('Xoá', 'Delete')}</button></div>`);
-}
-function recordForm(d, saveAct, title) {
-  return `<h2 class="sheet-title">${title}</h2>
-    <div class="seg" id="rfDir"><button class="${d.dir === 'in' ? 'on' : ''}" data-act="rfDir" data-d="in">${L('Người khác nợ tôi', 'They owe me')}</button><button class="${d.dir === 'out' ? 'on' : ''}" data-act="rfDir" data-d="out">${L('Tôi nợ người khác', 'I owe them')}</button></div>
-    <div class="field mt12"><label>${L('Người', 'Person')}</label><input class="inp" id="rfPerson" value="${esc(d.person || '')}"></div>
-    <div class="field"><label>${L('Số tiền (₫)', 'Amount (₫)')}</label><input class="inp" id="rfAmount" inputmode="numeric" value="${d.amount ? Math.round(d.amount) : ''}" placeholder="60000"></div>
-    <div class="field"><label>${L('Nội dung', 'For')}</label><input class="inp" id="rfDesc" value="${esc(tx(d.desc) || '')}"></div>
-    <div class="field"><label>${L('Ngày hẹn trả', 'Due date')}</label><input class="inp" type="date" id="rfDue" value="${d.due || ''}"></div>
-    <button class="btn btn-gold btn-block mt12" data-act="${saveAct}" data-dir="${d.dir}">${L('Lưu', 'Save')}</button>`;
-}
-function readRecordForm() {
-  const dir = $('#rfDir .on')?.dataset.d || 'in';
-  const amount = NLP.amount($('#rfAmount').value) || +$('#rfAmount').value.replace(/\D/g, '');
-  const person = $('#rfPerson').value.trim(), descTxt = $('#rfDesc').value.trim();
-  if (!person || !amount) { toast(L('Cần nhập tên và số tiền', 'Name and amount are required')); return null; }
-  return { dir, person, amount, desc: descTxt ? P(descTxt, descTxt) : P('Khoản chi chung', 'Shared spending'), due: $('#rfDue').value || null };
-}
 function loanForm(d, saveAct, title, id = '') {
   const n = (k, v, ph, extra = '') => `<input class="inp" id="lf_${k}" inputmode="decimal" value="${v ?? ''}" placeholder="${ph}" ${extra}>`;
+  const freq = d.frequency || 'monthly', fees = d.fees || {};
+  const next = d.nextDate || (d.payDay ? nextDue(Object.assign({ paidCycles: [] }, d)).date : '');
+  const opt = (k, vi, en) => `<option value="${k}" ${freq === k ? 'selected' : ''}>${L(vi, en)}</option>`;
   return `<h2 class="sheet-title">${title}</h2>
-    <div class="field"><label>${L('Bên cho vay', 'Lender')}</label><input class="inp" id="lf_provider" value="${esc(d.provider || '')}" placeholder="VD: Home Credit"></div>
-    <div class="field"><label>${L('Loại', 'Type')}</label><select class="inp" id="lf_kind">${['bank', 'consumer', 'card', 'bnpl'].map(k => `<option value="${k}" ${d.kind === k ? 'selected' : ''}>${esc(tx(kindLabel(k)))}</option>`).join('')}</select></div>
-    <div class="inline2"><div class="field"><label>${L('Bạn còn phải trả', 'Still to pay')}</label>${n('balance', d.balance ? Math.round(d.balance) : '', '20000000')}</div><div class="field"><label>${L('Mỗi tháng trả', 'Monthly payment')}</label>${n('monthly', d.monthly ? Math.round(d.monthly) : '', '2000000')}</div></div>
-    <div class="inline2"><div class="field"><label>${L('Lãi suất %/năm', 'Rate % / year')}</label>${n('rate', d.rate, '20')}</div><div class="field"><label>${L('Ngày trả hàng tháng', 'Day due each month')}</label>${n('payDay', d.payDay, '15')}</div></div>
-    <div class="inline2"><div class="field"><label>${L('Cách tính lãi', 'Interest method')}</label><select class="inp" id="lf_method"><option value="reducing" ${d.method !== 'flat' ? 'selected' : ''}>${L('Dư nợ giảm dần', 'Reducing')}</option><option value="flat" ${d.method === 'flat' ? 'selected' : ''}>${L('Lãi phẳng', 'Flat')}</option></select></div><div class="field"><label>${L('Phí trả trước %', 'Early fee %')}</label>${n('prepayFee', d.prepayFee ?? '', '0')}</div></div>
+    <p class="tiny muted">${L('Để trống ô bạn chưa biết; Goldshell sẽ ghi “chưa rõ” thay vì tự đoán.', 'Leave anything you don\'t know empty; Goldshell marks it “unknown” instead of guessing.')}</p>
+    <div class="field"><label>${L('Bên cho vay', 'Lender')} *</label><input class="inp" id="lf_provider" value="${esc(d.provider || '')}" placeholder="VD: Vietcombank"></div>
+    <div class="inline2"><div class="field"><label>${L('Loại', 'Type')}</label><select class="inp" id="lf_kind">${['bank', 'consumer', 'card', 'bnpl'].map(k => `<option value="${k}" ${d.kind === k ? 'selected' : ''}>${esc(tx(kindLabel(k)))}</option>`).join('')}</select></div>
+      <div class="field"><label>${L('Mô tả', 'Description')}</label><input class="inp" id="lf_desc" value="${esc(tx(d.label) || '')}" placeholder="${L('VD: Vay mua xe', 'e.g. Motorbike loan')}"></div></div>
+    <div class="field"><label>${L('Dư nợ còn lại', 'Outstanding balance')} *</label>${n('balance', d.balance ? Math.round(d.balance) : '', '20000000')}</div>
+    <div class="inline2"><div class="field"><label>${L('Số tiền mỗi kỳ', 'Repayment amount')} *</label>${n('payment', d.payment || d.monthly ? Math.round(d.payment || d.monthly) : '', '2000000')}</div>
+      <div class="field"><label>${L('Tần suất', 'Frequency')}</label><select class="inp" id="lf_frequency">${opt('monthly', 'Hàng tháng', 'Monthly')}${opt('fortnightly', '2 tuần/lần', 'Every 2 weeks')}${opt('weekly', 'Hàng tuần', 'Weekly')}${opt('quarterly', 'Hàng quý', 'Quarterly')}</select></div></div>
+    <div class="inline2"><div class="field"><label>${L('Kỳ trả tiếp theo', 'Next payment date')} *</label><input class="inp" type="date" id="lf_nextDate" value="${next}"></div>
+      <div class="field"><label>${L('Lãi suất %/năm', 'Rate % / year')}</label>${n('rate', d.rate ?? '', L('chưa rõ', 'unknown'))}</div></div>
+    <div class="inline2"><div class="field"><label>${L('Cách tính lãi', 'Interest method')}</label><select class="inp" id="lf_method"><option value="reducing" ${d.method !== 'flat' ? 'selected' : ''}>${L('Dư nợ giảm dần', 'Reducing')}</option><option value="flat" ${d.method === 'flat' ? 'selected' : ''}>${L('Lãi phẳng', 'Flat')}</option></select></div>
+      <div class="field"><label>${L('Phí trả trước %', 'Early repayment fee %')}</label>${n('prepayFee', d.prepayUnknown ? '' : d.prepayFee ?? '', L('chưa rõ', 'unknown'))}</div></div>
+    <div class="inline2"><div class="field"><label>${L('Phí thường niên (₫)', 'Annual fee (₫)')}</label>${n('annualFee', fees.annual ?? '', L('chưa rõ', 'unknown'))}</div>
+      <div class="field"><label>${L('Phí trễ hạn %', 'Late fee %')}</label>${n('latePct', fees.latePct ?? '', L('chưa rõ', 'unknown'))}</div></div>
     <div class="field"><label>${L('Ngày kết thúc (nếu có)', 'Final repayment date (if any)')}</label><input class="inp" type="date" id="lf_endDate" value="${d.endDate || ''}"></div>
     <button class="btn btn-gold btn-block mt12" data-act="${saveAct}" data-id="${id}">${L('Lưu', 'Save')}</button>`;
 }
 function readLoanForm() {
-  const v = k => $('#lf_' + k).value.trim();
-  const num = k => { const x = v(k); if (x === '') return null; const a = NLP.amount(x); return a && /[a-z]/i.test(x) ? a : +x.replace(/[^\d.]/g, ''); };
-  const d = { provider: v('provider'), kind: v('kind'), balance: num('balance'), monthly: num('monthly'), rate: v('rate') === '' ? null : +v('rate').replace(',', '.'), payDay: +v('payDay') || null, method: v('method'), prepayFee: v('prepayFee') === '' ? null : +v('prepayFee').replace(',', '.'), endDate: v('endDate') || null };
-  if (!d.provider || !d.balance || !d.monthly || d.rate == null || !d.payDay) { toast(L('Cần: bên cho vay, số tiền, mỗi tháng, lãi suất, ngày trả', 'Need: lender, balance, monthly, rate, due day')); return null; }
+  const v = k => ($('#lf_' + k)?.value || '').trim();
+  const num = k => { const x = v(k); if (x === '') return null; const a = NLP.amount(x); return a && /[a-z]/i.test(x) ? a : +x.replace(/[^\d.,]/g, '').replace(',', '.'); };
+  const frequency = v('frequency') || 'monthly', nextDate = v('nextDate') || null, payment = num('payment');
+  const d = { provider: v('provider'), kind: v('kind'), balance: num('balance'), payment, frequency, monthly: Debts.monthlyEquivalent(payment, frequency),
+    rate: v('rate') === '' ? null : +v('rate').replace(',', '.'), payDay: nextDate ? +nextDate.slice(8) : null, nextDate: frequency === 'monthly' ? null : nextDate,
+    method: v('method'), prepayFee: v('prepayFee') === '' ? null : +v('prepayFee').replace(',', '.'), endDate: v('endDate') || null,
+    fees: { annual: num('annualFee'), latePct: v('latePct') === '' ? null : +v('latePct').replace(',', '.'), lateMin: null }, type: 'formal' };
+  const desc = v('desc'); if (desc) d.label = P(desc, desc);
+  if (!d.provider || !d.balance || !d.payment || !nextDate) { toast(L('Cần: bên cho vay, dư nợ, số tiền mỗi kỳ, kỳ trả tiếp theo', 'Need: lender, balance, repayment amount and next payment date')); return null; }
+  if (d.rate != null && !(d.rate >= 0 && d.rate <= 200)) { toast(L('Lãi suất chưa hợp lệ', 'That rate doesn\'t look right')); return null; }
   return d;
 }
 function financeSheet() {
@@ -372,7 +365,8 @@ function addLoanSheet() {
     </div>`);
 }
 function remindSheet(id) {
-  const r = findInf(id); if (!r) return;
+  const r0 = findInf(id); if (!r0) return;
+  const r = Object.assign({}, r0, { amount: Debts.outstanding(r0), due: Debts.isFixed(r0) ? r0.due : null });
   const m = { funny: L(`Ê ${r.person}, Shelly nhắc nhẹ: ${tx(r.desc).toLowerCase()} ${vshort(r.amount)} nè 🐢 Tình bạn là mãi mãi, khoản nợ thì không nên 😆`, `Hey ${r.person}, Shelly here with a tiny nudge: ${tx(r.desc).toLowerCase()} ${vshort(r.amount)} 🐢 Friendship is forever, debts shouldn't be 😆`),
     friendly: L(`Chào ${r.person}, nhắc nhẹ khoản ${tx(r.desc).toLowerCase()} ${vshort(r.amount)} hôm trước nhé. Cảm ơn bạn nhiều! 🐢`, `Hi ${r.person}, just a gentle reminder about the ${tx(r.desc).toLowerCase()} – ${vshort(r.amount)}. Thanks so much! 🐢`),
     serious: L(`Chào ${r.person}, mình nhắc khoản ${vnd(r.amount)} (${tx(r.desc)})${r.due ? ' hẹn ngày ' + fmtDate(r.due, true) : ''}. Cảm ơn bạn.`, `Hi ${r.person}, a reminder about ${vnd(r.amount)} (${tx(r.desc)})${r.due ? ' due ' + fmtDate(r.due, true) : ''}. Thank you.`) }[S.tone];

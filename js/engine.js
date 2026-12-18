@@ -82,6 +82,7 @@ const Engine = (() => {
         if (m === 1) first.scheduled[a.l.id] = pay;
         if (a.bal <= 0.5) { a.bal = 0; a.done = a.done ?? m; }
       }
+      cash -= (cfg.outflows && cfg.outflows[m]) || 0;               // informal debts: agreed dates, plus flexible ones the user chose to include
       if (cash < 0) { sav += cash; cash = 0; }                       // shortfall drains savings
       let extra = 0;
       if (cfg.key === 'baseline') { /* keep the surplus */ }
@@ -126,14 +127,24 @@ const Engine = (() => {
     const income = f.income * (1 - sc.incomeDrop / 100);
     const outflow = f.expenses + sc.extraMonthly + mandShock;
     const deficit = outflow - income;
-    const liquid = f.savings - sc.oneOff;
+    const liquid = f.savings - sc.oneOff - (sc.informalDue || 0);   // informal debts with agreed dates in the next 6 months
     const survival = deficit > 0 ? Math.max(0, liquid) / deficit : Infinity;
     return { sc, mandBase, mandShock, income, outflow, deficit, liquid, survival, binding: deficit > 0 };
   }
   const scenarioActive = sc => !!sc && (sc.incomeDrop > 0 || sc.rateUp > 0 || sc.oneOff > 0 || sc.extraMonthly > 0);
 
   /* ---------- resilience-constrained plan ---------- */
-  function plan(loans, f, priority = 'interest', sc = null) {
+  /**
+   * Informal obligations for the simulation, by month (index 1 = the coming month).
+   * fixed: [{ due, amount }] required on their agreed date; flex: { total, monthly } only if the user includes it.
+   */
+  function informalOutflows(fixed = [], flex = null, H = 120, today = todayISO()) {
+    const out = new Array(H + 2).fill(0);
+    for (const o of fixed) out[clamp(monthsBetween(today, o.due) + 1, 1, H)] += o.amount;
+    if (flex && flex.total > 0 && flex.monthly > 0) { let left = flex.total; for (let m = 1; m <= H && left > 0; m++) { const p = Math.min(flex.monthly, left); out[m] += p; left -= p; } }
+    return out;
+  }
+  function plan(loans, f, priority = 'interest', sc = null, ob = null) {
     const ls = active(loans);
     const mand = mandatory(ls);
     const capacity = f.income - f.expenses - mand;                // Step 1
@@ -141,14 +152,15 @@ const Engine = (() => {
     const st = stress(ls, f, sc);
     const shockNeed = scenarioActive(sc) ? (sc.oneOff || 0) + (st.deficit > 0 ? f.reserveMonths * st.deficit : 0) : 0;
     const reserveKeep = Math.max(reserveBase, shockNeed);
-    const out = { mand, capacity, reserveBase, shockNeed, reserveKeep, stress: st, priority, scenario: sc };
+    const out = { mand, capacity, reserveBase, shockNeed, reserveKeep, stress: st, priority, scenario: sc, obligations: ob };
     if (!ls.length) return Object.assign(out, { status: 'noloans' });
 
     // consistent horizon = months until the baseline is debt-free (12–120)
-    const probe = simulate(ls, { key: 'baseline', income: f.income, expenses: f.expenses, savings: f.savings, reserveKeep, horizon: 120 });
+    const outflows = ob ? informalOutflows(ob.fixed, ob.includeFlex ? ob.flex : null, 120) : null;
+    const probe = simulate(ls, { key: 'baseline', income: f.income, expenses: f.expenses, savings: f.savings, reserveKeep, horizon: 120, outflows });
     const H = clamp(probe.months || 120, 12, 120);
     const runs = {};
-    for (const k of STRATS) runs[k] = simulate(ls, { key: k, income: f.income, expenses: f.expenses, savings: f.savings, reserveKeep, horizon: H, useLump: !['baseline', 'liquidity'].includes(k) });
+    for (const k of STRATS) runs[k] = simulate(ls, { key: k, income: f.income, expenses: f.expenses, savings: f.savings, reserveKeep, horizon: H, outflows, useLump: !['baseline', 'liquidity'].includes(k) });
     Object.assign(out, { runs, horizon: H, base: runs.baseline });
 
     if (capacity < 0) {
@@ -194,13 +206,20 @@ const Engine = (() => {
     return rows;
   }
 
-  return { interestOn, dueAmount, effRate, estMonths, remMonths, mandatory, annuity, impliedRate, impliedFlat, simulate, stress, plan, projection, NAMES, STRATS, scenarioActive, active };
+  return { informalOutflows, interestOn, dueAmount, effRate, estMonths, remMonths, mandatory, annuity, impliedRate, impliedFlat, simulate, stress, plan, projection, NAMES, STRATS, scenarioActive, active };
 })();
 
 /* ---------- loan schedule state (shared by UI) ---------- */
 /** Next unpaid contractual instalment (may be overdue) */
 function nextDue(l) {
   const t = todayISO(), ym = ymKey(t);
+  // weekly / fortnightly / quarterly debts step from their stored next date; cycles are keyed by date
+  if (l.frequency && l.frequency !== 'monthly' && l.nextDate) {
+    const step = d => l.frequency === 'weekly' ? addDays(d, 7) : l.frequency === 'fortnightly' ? addDays(d, 14) : addMonths(d, 3);
+    let d = l.nextDate;
+    for (let k = 0; k < 400 && (l.paidCycles || []).includes(d); k++) d = step(d);
+    return { cycle: d, date: d, overdue: d < t };
+  }
   for (let off = -2; off <= 3; off++) {
     const cyc = shiftYM(ym, off), date = dateIn(cyc, l.payDay || 1);
     if (date < (l.startDate || '1900-01-01')) continue;

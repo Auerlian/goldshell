@@ -63,6 +63,7 @@ const STARTERS = {
 /* ---------- main router ---------- */
 function handleUser(text) {
   text = (text || '').trim(); if (!text) return;
+  UI.lastText = text;
   pushMsg({ from: 'me', kind: 'text', text });
   const n = NLP.norm(text);
   if (UI.ctx && /^(huy|cancel|thoi|stop|bo qua)\b/.test(n)) { UI.ctx = null; return think(() => bot(P('Đã huỷ. Bạn cần gì khác không?', 'Cancelled. Anything else?'))); }
@@ -74,6 +75,8 @@ function route(text) {
   const it = NLP.intent(text);
   switch (it) {
     case 'undo': return doUndo(true);
+    case 'forgive': return proposeForgive(text);
+    case 'repay': { if (proposeRepay(text)) return; return startInformal(NLP.parseInformal(text)); }
     case 'explain': {
       const e = NLP.explain(text);
       return bot(e || P('Mình chưa có giải thích cho từ này. Bạn thử hỏi: lãi phẳng, dư nợ giảm dần, phí trả trước, nợ xấu, tiền dự phòng…', 'I don\'t have that term yet. Try: flat rate, reducing balance, early repayment fee, bad debt, emergency savings…'), { chips: [sayChip('Lãi phẳng là gì?', 'What is a flat rate?'), sayChip('Phí trả trước là gì?', 'What is an early repayment fee?')] });
@@ -123,7 +126,11 @@ function answer(text) {
     if (c.ask === 'person') { const p = NLP.parseInformal(text).person || text.trim().split(/\s+/).slice(0, 2).map(w => w[0].toUpperCase() + w.slice(1)).join(' '); d.person = p; }
     else if (c.ask === 'amount') { const a = NLP.amount(text); if (!a) return bot(P('Số tiền là bao nhiêu nhỉ? Ví dụ: 60k, 1,5tr.', 'How much was it? e.g. 60k, 1.5M.')); d.amount = a; }
     else if (c.ask === 'dir') { if (/(no toi|no minh|ho no|owes me|they owe|tra cho toi|nguoi khac)/.test(n)) d.dir = 'in'; else if (/(toi no|minh no|i owe|toi muon)/.test(n)) d.dir = 'out'; else return askInformal(); }
-    else if (c.ask === 'due') { const dd = NLP.due(text, text); if (dd) d.due = dd; else if (NLP.noDate(text)) { d.due = null; d.noDue = true; } else return bot(P('Mình chưa rõ ngày. Bạn chọn nhanh bên dưới nhé.', 'I didn\'t catch the date. Pick one below.'), { chips: dueChips() }); }
+    else if (c.ask === 'due') {
+      const ar = NLP.arrangement(text), dd = ar ? null : NLP.due(text, text);
+      if (dd) { d.due = dd; d.arrangement = 'fixed'; } else if (ar) { d.due = null; d.arrangement = ar; }
+      else return bot(P('Mình chưa rõ. Bạn chọn nhanh bên dưới nhé.', 'I didn\'t quite catch that. Pick one below.'), { chips: dueChips(d) });
+    }
     return continueInformal();
   }
   if (c.mode === 'loan') {
@@ -135,6 +142,7 @@ function answer(text) {
       if (/khong nho|khong biet|chua biet|dont know|don't know|not sure|no idea|unknown/.test(n)) { d.rateUnknown = true; }
       else { let r = NLP.rate(text); if (r == null) { const m = text.match(/(\d+(?:[.,]\d+)?)/); if (m) r = +m[1].replace(',', '.'); } if (r == null || r > 200) return bot(P('Lãi suất bao nhiêu %/năm? Nếu không nhớ, bấm “Không nhớ”.', 'What\'s the rate (% per year)? If you\'re not sure, tap “Not sure”.'), { chips: [chip('Không nhớ', 'Not sure', { say: L('Không nhớ', 'Not sure') })] }); d.rate = r; const me = NLP.method(text); if (me) d.method = me; }
     }
+    else if (c.ask === 'term' && /khong nho|khong biet|chua biet|dont know|don't know|not sure|no idea|unknown/.test(n)) { d.termUnknown = true; }
     else if (c.ask === 'term') { const t = NLP.term(text) || (/^\d{1,3}$/.test(text.trim()) ? +text.trim() : null); if (!t) return bot(P('Còn bao nhiêu tháng nữa thì trả xong? Ví dụ: 10 tháng.', 'How many months are left? e.g. 10 months.')); d.term = t; }
     return continueLoan();
   }
@@ -153,21 +161,28 @@ function answer(text) {
 /* ---------- informal flow ---------- */
 function startInformal(p) {
   UI.ctx = { mode: 'informal', draft: Object.assign({ desc: P('Khoản chi chung', 'Shared spending') }, p), ask: null };
+  if (!p.due && UI.lastText) { const ar = NLP.arrangement(UI.lastText); if (ar) UI.ctx.draft.arrangement = ar; }
   continueInformal();
 }
-const dueChips = () => [sayChip('Cuối tháng', 'End of month'), sayChip('Tuần sau', 'Next week'), sayChip('Không hẹn ngày', 'No due date')];
+/** Repayment-arrangement choices. Family first: "when affordable" is the usual arrangement there. */
+const dueChips = (d = {}) => {
+  const dates = [sayChip('Cuối tháng', 'End of month'), sayChip('Tuần sau', 'Next week')];
+  const flex = [sayChip('Không hẹn ngày', 'No fixed deadline'), sayChip('Khi nào có tiền', 'When I can afford it', L('Khi nào có tiền', 'When I can afford it')), sayChip('Không bắt buộc trả', 'Repayment optional')];
+  return d.dir === 'out' && Debts.isFamily(d.person) ? [flex[1], ...dates, flex[0], flex[2]] : [...dates, ...flex];
+};
 function askInformal() {
   const d = UI.ctx.draft;
   if (!d.person) { UI.ctx.ask = 'person'; return bot(P('Khoản này với ai vậy?', 'Who is this with?')); }
   if (!d.amount) { UI.ctx.ask = 'amount'; return bot(P(`Bao nhiêu tiền vậy?`, `How much was it?`)); }
   if (!d.dir) { UI.ctx.ask = 'dir'; return bot(P(`Ai nợ ai nhỉ?`, `Who owes whom?`), { chips: [chip(`${d.person} nợ tôi`, `${d.person} owes me`, { say: L(`${d.person} nợ tôi`, `${d.person} owes me`) }), chip(`Tôi nợ ${d.person}`, `I owe ${d.person}`, { say: L(`Tôi nợ ${d.person}`, `I owe ${d.person}`) })] }); }
-  if (d.due === undefined && !d.noDue) { UI.ctx.ask = 'due'; return bot(d.dir === 'in' ? P(`Khi nào ${d.person} trả bạn?`, `When will ${d.person} pay you back?`) : P(`Khi nào bạn trả ${d.person}?`, `When will you pay ${d.person} back?`), { chips: dueChips() }); }
+  if (!d.arrangement) { UI.ctx.ask = 'due'; return bot(d.dir === 'in' ? P(`${d.person} sẽ trả bạn thế nào? Có hẹn ngày không?`, `How will ${d.person} pay you back? Is there a date?`) : Debts.isFamily(d.person) ? P(`Bạn và ${d.person} thoả thuận trả thế nào?`, `What did you agree with ${d.person} about paying it back?`) : P(`Khi nào bạn trả ${d.person}?`, `When will you pay ${d.person} back?`), { chips: dueChips(d) }); }
 }
 function continueInformal() {
   const d = UI.ctx.draft;
-  if (!d.person || !d.amount || !d.dir || (d.due === undefined && !d.noDue)) return askInformal();
+  if (d.arrangement === undefined) { if (d.due) d.arrangement = 'fixed'; else if (d.noDue) d.arrangement = NLP.arrangement(d.rawText || '') || 'none'; }
+  if (!d.person || !d.amount || !d.dir || !d.arrangement) return askInformal();
   UI.ctx = null;
-  bot(P('Mình hiểu như này, bạn kiểm tra giúp nhé:', 'Here\'s what I understood – please check:'), { kind: 'confirm', data: { type: 'informal', draft: { dir: d.dir, person: d.person, amount: d.amount, desc: d.desc, due: d.due || null, source: d.source || 'chat' }, status: 'open' } });
+  bot(P('Mình hiểu như này, bạn kiểm tra giúp nhé:', 'Here\'s what I understood – please check:'), { kind: 'confirm', data: { type: 'informal', draft: { dir: d.dir, person: d.person, amount: d.amount, desc: d.desc, arrangement: d.arrangement, due: d.arrangement === 'fixed' ? d.due : null, source: d.source || 'chat' }, status: 'open' } });
 }
 
 /* ---------- loan flow ---------- */
@@ -189,8 +204,9 @@ function continueLoan() {
   if (!d.payDay) { c.ask = 'payDay'; return bot(P('Bạn trả vào ngày nào hàng tháng?', 'Which day of the month is it due?'), { chips: [5, 10, 15, 25].map(x => chip(`Ngày ${x}`, `The ${x}th`, { say: L(`Ngày ${x}`, `the ${x}th`) })) }); }
   if (d.rate == null && !d.rateUnknown) { c.ask = 'rate'; return bot(P('Lãi suất bao nhiêu %/năm? (có trong hợp đồng)', 'What\'s the interest rate, % per year? (it\'s in your contract)'), { chips: [chip('Không nhớ', 'Not sure', { say: L('Không nhớ', 'Not sure') })] }); }
   if (d.rate == null && d.rateUnknown) {
-    if (!d.term) { c.ask = 'term'; return bot(P('Không sao! Còn bao nhiêu tháng nữa thì trả xong? Mình sẽ tính lãi suất từ số tiền bạn trả hàng tháng.', 'No problem! How many months are left? I\'ll work out the rate from your monthly payments.')); }
-    d.rate = +Engine.impliedRate(d.balance, d.monthly, d.term).toFixed(1); d.rateDerived = true; d.method = 'reducing';
+    if (!d.term && !d.termUnknown) { c.ask = 'term'; return bot(P('Không sao! Còn bao nhiêu tháng nữa thì trả xong? Mình sẽ tính lãi suất từ số tiền bạn trả hàng tháng.', 'No problem! How many months are left? I\'ll work out the rate from your monthly payments.'), { chips: [chip('Không biết', 'Don\'t know', { say: L('Không biết', 'Don\'t know') })] }); }
+    if (d.term) { d.rate = +Engine.impliedRate(d.balance, d.monthly, d.term).toFixed(1); d.rateDerived = true; d.method = 'reducing'; }
+    else d.rate = null;   // unknown: saved as unknown and flagged for confirmation, never guessed
   }
   UI.ctx = null;
   const months = d.term || Engine.estMonths({ balance: d.balance, monthly: d.monthly, rate: d.rate, method: d.method || 'reducing', principal: d.principal || d.balance });
@@ -278,10 +294,10 @@ function chatStress(text) {
 function summary() {
   if (DemoData.hasDemo()) setTimeout(() => bot(P('Lưu ý: số liệu trên gồm cả dữ liệu mẫu hư cấu.', 'Note: these figures include fictional demo data.')), 0);
   const inc = incomingItems(), out = outgoingItems();
-  const loans = totalLoanBalance(), infOut = sum(S.informal.filter(r => r.dir === 'out' && r.status !== 'paid').map(r => r.amount));
+  const loans = totalLoanBalance(), infOut = Debts.informalOwed(), flex = sum(Debts.flexibleInformal().map(Debts.outstanding));
   const next = out[0];
-  bot(L(`Người khác nợ bạn ${vnd(sum(inc.map(i => i.amount)))} (${inc.length} khoản). Bạn còn phải trả ${vnd(totalOwed())}: vay ${vnd(loans)}, bạn bè & nhóm ${vnd(totalOwed() - loans)}.${next ? ` Khoản gần nhất: ${next.name} ${vnd(next.amount)} – ${relDate(next.due).toLowerCase()}.` : ''}`,
-    `Others owe you ${vnd(sum(inc.map(i => i.amount)))} (${inc.length} items). You still need to pay ${vnd(totalOwed())}: loans ${vnd(loans)}, friends & groups ${vnd(totalOwed() - loans)}.${next ? ` Next up: ${next.name} ${vnd(next.amount)} – ${relDate(next.due).toLowerCase()}.` : ''}`),
+  bot(L(`Người khác nợ bạn ${vnd(sum(inc.map(i => i.amount)))} (${inc.length} khoản). Bạn còn phải trả ${vnd(totalOwed())}: vay ${vnd(loans)}, bạn bè, gia đình & nhóm ${vnd(totalOwed() - loans)}${flex ? ` (trong đó ${vnd(flex)} không có hạn cố định)` : ''}.${next ? ` Khoản gần nhất: ${next.name} ${vnd(next.amount)} – ${relDate(next.due).toLowerCase()}.` : ''}`,
+    `Others owe you ${vnd(sum(inc.map(i => i.amount)))} (${inc.length} items). You still need to pay ${vnd(totalOwed())}: loans ${vnd(loans)}, friends, family & groups ${vnd(totalOwed() - loans)}${flex ? ` (${vnd(flex)} of it has no fixed deadline)` : ''}.${next ? ` Next up: ${next.name} ${vnd(next.amount)} – ${relDate(next.due).toLowerCase()}.` : ''}`),
     { note: DemoData.hasDemo() ? P('Số liệu này gồm cả dữ liệu mẫu hư cấu.', 'These figures include fictional demo data.') : null, chips: [chip('Tiền sắp nhận', 'Money coming in', { act: 'openAgg', tab: 'in' }), chip('Khoản vay', 'Loans', { act: 'openAgg', tab: 'out' })] });
 }
 
@@ -290,8 +306,15 @@ function confirmDraft(msgId) {
   const m = S.chat.find(x => x.id === msgId); if (!m || m.data.status !== 'open') return;
   const d = m.data.draft;
   let savedId, link;
+  if (m.data.type === 'forgive' || m.data.type === 'repay') {
+    const r = findInf(d.id); if (!r || Debts.isClosed(r)) { m.data.status = 'cancelled'; refreshChat(); return bot(P('Khoản này đã đóng rồi.', 'That debt is already closed.')); }
+    m.data.status = 'saved';
+    if (m.data.type === 'forgive') { forgive(r); return bot(P(`Đã đánh dấu đã xoá nợ ✓ Khoản này không còn tính vào số dư.`, `Marked as forgiven ✓ It no longer counts in your balances.`), { chips: [chip('Mở Ví vay', 'Open Loans', { act: 'go', tab: 'wallet' })] }); }
+    addRepayment(r, d.amount, todayISO(), 'Shelly'); afterChange();
+    return bot(Debts.isClosed(r) ? P(`Đã trả đủ 🎉 Khoản với ${r.person} đã xong.`, `All settled 🎉 Nothing left with ${r.person}.`) : P(`Đã ghi ✓ Còn lại ${vnd(Debts.outstanding(r))}.`, `Recorded ✓ ${vnd(Debts.outstanding(r))} left.`));
+  }
   if (m.data.type === 'informal') {
-    const r = { id: uid('inf'), dir: d.dir, person: d.person, amount: d.amount, desc: d.desc, due: d.due, status: 'pending', created: todayISO(), source: d.source || 'chat' };
+    const r = { id: uid('inf'), type: 'informal', dir: d.dir, person: d.person, amount: d.amount, desc: d.desc, arrangement: d.arrangement || (d.due ? 'fixed' : 'none'), due: d.due, repayments: [], status: 'pending', created: todayISO(), source: d.source || 'chat' };
     S.informal.push(r); savedId = r.id; S.undo = { type: 'informal', id: r.id };
     link = d.dir === 'in' ? 'in' : 'out';
   } else {
@@ -438,4 +461,35 @@ function scanExpenseReceipt(file) {
     if (!S.prefs.aiDocs) { const flow = UI.flow; aiConsentSheet(() => { UI.flow = flow; run(); }); } else run();
   };
   fr.readAsDataURL(file);
+}
+
+/* ---------- forgiveness and repayments (always via a confirmation card) ---------- */
+/** Open informal debts with someone named in the text (relatives match across languages). */
+function debtsNamedIn(text) {
+  const low = String(text).toLowerCase(), words = low.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  const found = new Map();
+  for (let i = 0; i < words.length; i++) for (const w of [words[i], words[i] + ' ' + (words[i + 1] || '')]) for (const r of Debts.findWith(w)) found.set(r.id, r);
+  // whole-word match on the person's name, accents included
+  for (const r of Debts.open(S.informal)) { const p = String(r.person).toLowerCase(); if (new RegExp(`(^|[^\\p{L}])${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[^\\p{L}]|$)`, 'u').test(low)) found.set(r.id, r); }
+  return [...found.values()];
+}
+function proposeForgive(text, onlyId) {
+  const n = NLP.norm(text);
+  const theyForgaveMe = !/(pay me|tra (cho )?(toi|minh|tui|em)|owe me|no toi|no minh|i forgive|i'?ll forgive|minh cho|toi cho)/.test(n);
+  let list = onlyId ? [findInf(onlyId)].filter(Boolean) : debtsNamedIn(text);
+  if (!onlyId && list.length > 1) list = list.filter(r => r.dir === (theyForgaveMe ? 'out' : 'in')).concat([]);
+  if (!list.length) return bot(P('Mình chưa tìm thấy khoản nợ nào với người này. Bạn mở khoản đó trong Ví vay rồi chọn “Cho luôn” nhé.', 'I couldn\'t find an open debt with that person. Open it from Loans and choose “forgave it”.'), { chips: quickChips() });
+  if (list.length > 1) return bot(P('Bạn muốn nói khoản nào?', 'Which debt do you mean?'), { chips: list.map(r => ({ t: P(`${r.person} · ${vshort(Debts.outstanding(r))}`, `${r.person} · ${vshort(Debts.outstanding(r))}`), act: 'proposeForgive', id: r.id })) });
+  const r = list[0];
+  bot(r.dir === 'out' ? P(`Tuyệt! Mình đánh dấu khoản ${vnd(Debts.outstanding(r))} nợ ${r.person} là đã được cho luôn nhé? Mình chỉ đổi khi bạn xác nhận.`, `That's kind of ${r.person}! Shall I mark the ${vnd(Debts.outstanding(r))} you owe as forgiven? I'll only change it once you confirm.`)
+    : P(`Bạn muốn cho ${r.person} luôn khoản ${vnd(Debts.outstanding(r))}?`, `Do you want to forgive the ${vnd(Debts.outstanding(r))} ${r.person} owes you?`),
+    { kind: 'confirm', data: { type: 'forgive', draft: { id: r.id, person: r.person, dir: r.dir, amount: Debts.outstanding(r), desc: r.desc }, status: 'open' } });
+}
+function proposeRepay(text) {
+  const a = NLP.amount(text), list = debtsNamedIn(text);
+  if (!a || list.length !== 1) return false;
+  const r = list[0], left = Debts.outstanding(r), amt = Math.min(a, left);
+  bot(P(`Ghi nhận ${r.dir === 'in' ? `${r.person} đã trả bạn` : `bạn đã trả ${r.person}`} ${vnd(amt)}?`, `Record that ${r.dir === 'in' ? `${r.person} paid you` : `you paid ${r.person}`} ${vnd(amt)}?`),
+    { kind: 'confirm', data: { type: 'repay', draft: { id: r.id, person: r.person, dir: r.dir, amount: amt, before: left, after: left - amt }, status: 'open' } });
+  return true;
 }

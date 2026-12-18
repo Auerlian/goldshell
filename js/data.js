@@ -114,8 +114,9 @@ function seedState(lang = 'vi', name = '') {
 }
 
 /* ---------------- selectors ---------------- */
-const isOverdue = r => !!r.due && r.due < todayISO() && r.status !== 'paid';
-const recStatus = r => r.status === 'paid' ? 'paid' : isOverdue(r) ? 'overdue' : r.status;
+// informal debts: overdue only when a date was agreed (see debts.js)
+const isOverdue = r => Debts.isOverdue(r);
+const recStatus = r => r.status === 'forgiven' ? 'forgiven' : r.status === 'paid' ? 'paid' : isOverdue(r) ? 'overdue' : r.status;
 const findLoan = id => S.loans.find(l => l.id === id);
 const findInf = id => S.informal.find(r => r.id === id);
 const findGroup = id => S.groups.find(g => g.id === id);
@@ -172,7 +173,7 @@ function settleDate(g) {
 
 /** Money coming to you: informal 'in' + net group amounts owed to you */
 function incomingItems() {
-  const items = S.informal.filter(r => r.dir === 'in' && r.status !== 'paid').map(r => ({ kind: 'informal', id: r.id, name: r.person, sub: tx(r.desc), amount: r.amount, due: r.due, status: recStatus(r) }));
+  const items = Debts.owed().map(r => ({ kind: 'informal', id: r.id, name: r.person, sub: tx(r.desc), amount: Debts.outstanding(r), required: Debts.isFixed(r), due: Debts.isFixed(r) ? r.due : null, status: recStatus(r) }));
   for (const g of S.groups) for (const t of groupTransfers(g)) if (t.to === 'me') items.push({ kind: 'group', gid: g.id, from: t.from, to: 'me', name: memberName(g, t.from), sub: g.kind === 'direct' ? L('Chat riêng', 'Private chat') : g.name, amount: t.amount, due: groupDueDate(g), status: 'confirmed' });
   return items.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
 }
@@ -180,14 +181,14 @@ function incomingItems() {
 function outgoingItems() {
   const items = [];
   for (const l of Engine.active(S.loans)) { const n = nextDue(l); items.push({ kind: 'loan', id: l.id, name: l.provider, sub: tx(l.label), amount: Math.round(Engine.dueAmount(l)), due: n.date, status: n.overdue ? 'overdue' : 'confirmed' }); }
-  for (const r of S.informal.filter(r => r.dir === 'out' && r.status !== 'paid')) items.push({ kind: 'informal', id: r.id, name: r.person, sub: tx(r.desc), amount: r.amount, due: r.due, status: recStatus(r) });
+  for (const r of Debts.owe()) items.push({ kind: 'informal', id: r.id, name: r.person, sub: tx(r.desc), amount: Debts.outstanding(r), required: Debts.isFixed(r), due: Debts.isFixed(r) ? r.due : null, status: recStatus(r) });
   for (const g of S.groups) for (const t of groupTransfers(g)) if (t.from === 'me') items.push({ kind: 'group', gid: g.id, from: 'me', to: t.to, name: memberName(g, t.to), sub: g.kind === 'direct' ? L('Chat riêng', 'Private chat') : g.name, amount: t.amount, due: groupDueDate(g), status: 'confirmed' });
   return items.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
 }
 const totalLoanBalance = () => sum(Engine.active(S.loans).map(l => l.balance));
 function totalOwed() {
   return totalLoanBalance()
-    + sum(S.informal.filter(r => r.dir === 'out' && r.status !== 'paid').map(r => r.amount))
+    + Debts.informalOwed()
     + sum(outgoingItems().filter(i => i.kind === 'group').map(i => i.amount));
 }
 const totalPaidPrincipal = () => sum(S.payments.filter(p => p.kind === 'loan').map(p => p.principalPart || 0));
@@ -205,9 +206,18 @@ function balanceHistory(n = 6) {
 }
 
 /* ---------------- financial plan cache ---------------- */
+/** What every repayment simulation includes (shown on the plan and stress screens). */
+function planObligations() {
+  const fixed = Debts.requiredInformal().map(r => ({ id: r.id, person: r.person, due: r.due < todayISO() ? todayISO() : r.due, amount: Debts.outstanding(r) }));
+  const flexList = Debts.flexibleInformal(), total = sum(flexList.map(Debts.outstanding));
+  const monthly = S.finance?.flexMonthly || Math.min(total, Math.max(100000, round1k(total / 12)));
+  return { fixed, flex: { total, monthly, list: flexList }, includeFlex: !!S.finance?.includeFlex };
+}
 function currentPlan() {
   if (!S.finance) return null;
-  return Engine.plan(S.loans, S.finance, UI.priority || S.finance.priority || 'interest', UI.scenario);
+  const ob = planObligations();
+  const sc = UI.scenario ? Object.assign({}, UI.scenario, { informalDue: sum(ob.fixed.filter(o => daysBetween(todayISO(), o.due) <= 183).map(o => o.amount)) }) : null;
+  return Engine.plan(S.loans, S.finance, UI.priority || S.finance.priority || 'interest', sc, ob);
 }
 
 /* ---------------- achievements (private by default) ---------------- */

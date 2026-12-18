@@ -122,6 +122,14 @@ function confirmCard(m) {
   const d = m.data.draft, st = m.data.status;
   const done = st === 'saved' ? `<div class="cc-done">${I.check} ${L('Đã lưu', 'Saved')}</div>` : st === 'cancelled' ? `<div class="cc-done grey">${L('Đã huỷ', 'Cancelled')}</div>` : st === 'undone' ? `<div class="cc-done grey">${L('Đã hoàn tác', 'Undone')}</div>` : '';
   const btns = st === 'open' ? `<div class="cc-btns"><button class="btn btn-gold" data-act="confirmDraft" data-id="${m.id}">${I.check} ${L('Xác nhận', 'Confirm')}</button><button class="btn btn-ghost" data-act="editDraft" data-id="${m.id}">${I.edit} ${L('Sửa', 'Edit')}</button><button class="icon-btn sm" data-act="cancelDraft" data-id="${m.id}" aria-label="${L('Huỷ', 'Cancel')}">${I.x}</button></div>` : done;
+  if (m.data.type === 'forgive' || m.data.type === 'repay') {
+    const f = m.data.type === 'forgive';
+    return `<div class="ccard ${st}">
+      <div class="ccard-top"><span class="pill ${f ? 'grey' : 'green'}">${f ? L('Xoá nợ', 'Forgive') : L('Trả một phần', 'Repayment')}</span><span class="pill grey">${L('Không chính thức', 'Informal')}</span></div>
+      <div class="ccard-amt">${vnd(d.amount)}</div>
+      <div class="kv"><div><span>${L('Người', 'Person')}</span><b>${esc(d.person)}</b></div><div><span>${L('Chiều', 'Direction')}</span><b>${d.dir === 'out' ? L('Bạn nợ', 'You owe') : L('Nợ bạn', 'Owes you')}</b></div>
+        ${f ? `<div><span>${L('Sau khi xác nhận', 'After confirming')}</span><b>${L('Đã xoá nợ · không tính vào số dư', 'Forgiven · removed from balances')}</b></div>` : `<div><span>${L('Còn lại sau đó', 'Left afterwards')}</span><b>${vnd(d.after)}</b></div>`}</div>${btns}</div>`;
+  }
   if (m.data.type === 'informal') {
     return `<div class="ccard ${st}">
       <div class="ccard-top"><span class="pill ${d.dir === 'in' ? 'green' : 'coral'}">${d.dir === 'in' ? L('Người khác nợ bạn', 'Owes you') : L('Bạn nợ', 'You owe')}</span>${d.source === 'upload' ? simTag(L('Đọc từ ảnh · mô phỏng', 'From image · simulated')) : ''}</div>
@@ -129,18 +137,19 @@ function confirmCard(m) {
       <div class="kv">
         <div><span>${L('Người', 'Person')}</span><b>${esc(d.person)}</b></div>
         <div><span>${L('Nội dung', 'For')}</span><b>${esc(tx(d.desc))}</b></div>
-        <div><span>${d.dir === 'in' ? L('Ngày nhận', 'Expected on') : L('Ngày cần trả', 'Due date')}</span><b>${d.due ? fmtDate(d.due, true) : L('Không hẹn ngày', 'No due date')}</b></div>
+        <div><span>${L('Loại', 'Type')}</span><b>${L('Không chính thức', 'Informal')} · ${esc(tx(DemoData.CATS[Debts.category(d)]))}</b></div>
+        <div><span>${L('Thoả thuận trả', 'Arrangement')}</span><b>${Debts.arrangementName(d.arrangement || (d.due ? 'fixed' : 'none'))}${d.due ? ' · ' + fmtDate(d.due, true) : ''}</b></div>
       </div>${btns}</div>`;
   }
   const flag = t => `<span class="flag">${t}</span>`;
   return `<div class="ccard ${st}">
-    <div class="ccard-top"><span class="pill gold">${esc(tx(kindLabel(d.kind)))}</span>${d.source === 'upload' ? simTag(L('Đọc từ hợp đồng · mô phỏng', 'From contract · simulated')) : ''}</div>
+    <div class="ccard-top"><span class="pill gold">${esc(tx(kindLabel(d.kind)))}</span><span class="pill grey">${L('Chính thức', 'Formal')}</span>${d.source === 'upload' ? simTag(L('Đọc từ hợp đồng · mô phỏng', 'From contract · simulated')) : ''}</div>
     <div class="ccard-title">${esc(d.provider)}</div>
     <div class="kv">
       <div><span>${L('Bạn còn phải trả', 'You still need to pay')}</span><b>${vnd(d.balance)}</b></div>
       <div><span>${L('Mỗi tháng trả', 'Monthly payment')}</span><b>${vnd(d.monthly)}${d.monthlyDerived ? flag(L('tính từ lãi & kỳ hạn', 'calculated')) : ''}</b></div>
       <div><span>${L('Ngày trả hàng tháng', 'Due every month on')}</span><b>${L('Ngày', 'Day')} ${d.payDay}</b></div>
-      <div><span>${L('Lãi suất', 'Interest rate')}</span><b>${pct(d.rate)}/${L('năm', 'yr')}${d.rateDerived ? flag(L('ước tính từ số tiền trả', 'estimated from payments')) : ''}</b></div>
+      <div><span>${L('Lãi suất', 'Interest rate')}</span><b>${d.rate == null ? flag(L('Chưa rõ – hãy xác nhận sau', 'Unknown – please confirm later')) : pct(d.rate) + '/' + L('năm', 'yr')}${d.rateDerived ? flag(L('ước tính từ số tiền trả', 'estimated from payments')) : ''}</b></div>
       <div><span>${L('Cách tính lãi', 'Interest method')}</span><b>${d.method ? (d.method === 'flat' ? L('Lãi phẳng', 'Flat rate') : L('Dư nợ giảm dần', 'Reducing balance')) : flag(L('Chưa rõ – tạm tính dư nợ giảm dần', 'Unknown – treated as reducing'))}</b></div>
       <div><span>${L('Phí trả trước hạn', 'Early repayment fee')}</span><b>${d.prepayFee != null ? pct(d.prepayFee, 1) : flag(L('Chưa có thông tin', 'Not provided'))}</b></div>
       <div><span>${L('Dự kiến trả xong', 'Expected payoff')}</span><b>${d.endDate ? fmtMonthYear(d.endDate) : '—'}${d.endEstimated ? flag(L('ước tính', 'estimate')) : ''}</b></div>
