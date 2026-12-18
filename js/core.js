@@ -159,4 +159,7 @@ function avatar(name, size = 40, emoji) {
   const bg = AV_COLORS[h % AV_COLORS.length];
   return `<span class="av" style="width:${size}px;height:${size}px;background:${bg};font-size:${Math.round(size * .42)}px">${emoji || esc(initials(name))}</span>`;
 }
+const demoTag = () => `<span class="demo-tag">${L('Mẫu', 'Demo')}</span>`;
+/** Shown on summaries and simulations that include fictional demo records. */
+const demoNote = () => (typeof DemoData !== 'undefined' && DemoData.hasDemo()) ? `<div class="demo-note" role="note">${L('Có dữ liệu mẫu hư cấu để bạn khám phá. Xoá trong Cá nhân → Xoá dữ liệu mẫu.', 'Includes fictional demo data so you can explore. Remove it in Profile → Clear demo data.')}</div>` : '';
 const simTag = (txt) => `<span class="sim">${txt || L('Mô phỏng', 'Simulated')}</span>`;

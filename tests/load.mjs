@@ -1,7 +1,7 @@
 // Loads the browser's classic scripts into one VM context, like <script> tags sharing globals.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-const FILES = ['js/core.js', 'js/engine.js', 'js/data.js', 'js/nlp.js', 'js/banks.js', 'js/vietqr.js', 'js/split.js', 'js/group-shelly.js', 'js/products.js', 'js/ui-account.js'];
+const FILES = ['js/core.js', 'js/engine.js', 'js/data.js', 'js/demo-data.js', 'js/nlp.js', 'js/banks.js', 'js/vietqr.js', 'js/split.js', 'js/group-shelly.js', 'js/products.js', 'js/ui-account.js'];
 export function loadApp() {
   const store = new Map();
   const ctx = vm.createContext({

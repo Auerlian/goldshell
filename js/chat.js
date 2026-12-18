@@ -276,12 +276,13 @@ function chatStress(text) {
 }
 
 function summary() {
+  if (DemoData.hasDemo()) setTimeout(() => bot(P('Lưu ý: số liệu trên gồm cả dữ liệu mẫu hư cấu.', 'Note: these figures include fictional demo data.')), 0);
   const inc = incomingItems(), out = outgoingItems();
   const loans = totalLoanBalance(), infOut = sum(S.informal.filter(r => r.dir === 'out' && r.status !== 'paid').map(r => r.amount));
   const next = out[0];
   bot(L(`Người khác nợ bạn ${vnd(sum(inc.map(i => i.amount)))} (${inc.length} khoản). Bạn còn phải trả ${vnd(totalOwed())}: vay ${vnd(loans)}, bạn bè & nhóm ${vnd(totalOwed() - loans)}.${next ? ` Khoản gần nhất: ${next.name} ${vnd(next.amount)} – ${relDate(next.due).toLowerCase()}.` : ''}`,
     `Others owe you ${vnd(sum(inc.map(i => i.amount)))} (${inc.length} items). You still need to pay ${vnd(totalOwed())}: loans ${vnd(loans)}, friends & groups ${vnd(totalOwed() - loans)}.${next ? ` Next up: ${next.name} ${vnd(next.amount)} – ${relDate(next.due).toLowerCase()}.` : ''}`),
-    { chips: [chip('Tiền sắp nhận', 'Money coming in', { act: 'openAgg', tab: 'in' }), chip('Khoản vay', 'Loans', { act: 'openAgg', tab: 'out' })] });
+    { note: DemoData.hasDemo() ? P('Số liệu này gồm cả dữ liệu mẫu hư cấu.', 'These figures include fictional demo data.') : null, chips: [chip('Tiền sắp nhận', 'Money coming in', { act: 'openAgg', tab: 'in' }), chip('Khoản vay', 'Loans', { act: 'openAgg', tab: 'out' })] });
 }
 
 /* ---------- confirm / edit / undo ---------- */

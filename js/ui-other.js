@@ -58,7 +58,7 @@ function notifsScreen() {
       ${n.actions.length ? `<div class="n-acts">${n.actions.map(([act, label, args, style]) => `<button class="btn btn-xs ${style === 'gold' ? 'btn-gold' : 'btn-ghost'}" data-act="${act}" ${Object.entries(args).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')} data-nkey="${n.key}">${label}</button>`).join('')}</div>` : ''}
     </div></div>`;
   return `<div class="layer-head"><button class="icon-btn" data-act="back" aria-label="${L('Quay lại', 'Back')}">${I.back}</button><h2>${L('Thông báo', 'Notifications')}</h2><div class="row-flex"><button class="link" data-act="readAll">${L('Đọc hết', 'Mark all read')}</button><button class="icon-btn" data-act="notifPrefs" aria-label="${L('Cài đặt thông báo', 'Notification settings')}">${I.gear}</button></div></div>
-    <div class="layer-body">
+    <div class="layer-body">${demoNote()}
     ${todo.length ? `<div class="sec-head"><h2>${L('Cần làm', 'To do')} <span class="count">${todo.length}</span></h2></div><div class="notif-list">${todo.map(card).join('')}</div>`
       : `<div class="card cream center-col">${shelly(90, 'celebrate')}<b>${L('Không có gì cần làm. Tuyệt!', 'Nothing to do. Nice!')}</b></div>`}
     <div class="sec-head mt16"><h2>${L('Gần đây', 'Recent')}</h2></div>
@@ -240,6 +240,8 @@ function profileTab() {
     <div class="set-group"><div class="set-title">${L('Dữ liệu', 'Data')}</div>
       ${item('exportData', I.download, L('Xuất dữ liệu', 'Export my data'), 'JSON')}
       ${isLive() ? '' : item('resetDemo', I.refresh, L('Khôi phục dữ liệu mẫu', 'Restore sample data'))}
+      ${isLive() && DemoData.hasDemo() ? item('clearDemo', I.trash, L('Xoá dữ liệu mẫu', 'Clear demo data'), L('Chỉ xoá các bản ghi hư cấu', 'Removes only the fictional records')) : ''}
+      ${isLive() && !DemoData.hasDemo() && S.demo?.eligible ? item('restoreDemoData', I.refresh, L('Khôi phục dữ liệu mẫu', 'Restore demo data'), L('Thêm lại 15 bản ghi hư cấu', 'Add the 15 fictional records back')) : ''}
       ${!isLive() && Cloud.enabled ? item('leaveDemo', I.user, L('Đăng nhập với Google', 'Sign in with Google'), L('Thoát bản dùng thử', 'Leave the trial')) : ''}
       <button class="set-row danger" data-act="deleteData"><span class="set-ico">${I.trash}</span><span class="row-main"><b>${L('Xoá toàn bộ dữ liệu', 'Delete all my data')}</b></span></button>
     </div>
@@ -302,9 +304,9 @@ function recordSheet(id) {
   if (st !== 'paid' && r.dir === 'in') { acts.push(`<button class="btn btn-gold btn-block" data-act="markReceived" data-id="${r.id}">${I.check} ${L('Đã nhận tiền', 'Mark as received')}</button>`); acts.push(`<button class="btn btn-ghost btn-block mt8" data-act="remind" data-id="${r.id}">${I.bell} ${L(`Nhắc nhẹ ${r.person}`, `Nudge ${r.person}`)}</button>`); }
   if (st !== 'paid' && r.dir === 'out') acts.push(`<button class="btn btn-gold btn-block" data-act="quickPay" data-kind="informal" data-id="${r.id}">${I.bolt} ${L('Trả ngay', 'Pay now')}</button>`);
   if (r.status === 'pending' || r.status === 'disputed') acts.push(`<button class="btn btn-ghost btn-block mt8" data-act="shareConfirm" data-id="${r.id}">${I.link} ${L('Gửi link xác nhận', 'Send confirmation link')}</button>`);
-  openSheet(`<div class="rec-head">${avatar(r.person, 52)}<div><span class="pill ${r.dir === 'in' ? 'green' : 'coral'}">${r.dir === 'in' ? L('Người khác nợ bạn', 'Owes you') : L('Bạn nợ', 'You owe')}</span><h2>${esc(r.person)}</h2></div></div>
+  openSheet(`<div class="rec-head">${avatar(r.person, 52)}<div><span class="pill ${r.dir === 'in' ? 'green' : 'coral'}">${r.dir === 'in' ? L('Người khác nợ bạn', 'Owes you') : L('Bạn nợ', 'You owe')}</span><h2>${esc(r.person)} ${DemoData.isDemo(r) ? demoTag() : ''}</h2></div></div>
     <div class="ccard-amt">${vnd(r.amount)}</div>
-    <div class="kv"><div><span>${L('Nội dung', 'For')}</span><b>${esc(tx(r.desc))}</b></div><div><span>${r.dir === 'in' ? L('Ngày nhận', 'Expected') : L('Ngày cần trả', 'Due date')}</span><b>${r.due ? fmtDate(r.due, true) : L('Không hẹn', 'No date')}</b></div><div><span>${L('Trạng thái', 'Status')}</span><b>${stLabel}${r.paidAt ? ' · ' + fmtDate(r.paidAt) : ''}</b></div><div><span>${L('Ghi ngày', 'Recorded')}</span><b>${fmtDate(r.created, true)}</b></div></div>
+    <div class="kv"><div><span>${L('Nội dung', 'For')}</span><b>${esc(tx(r.desc))}</b></div><div><span>${r.dir === 'in' ? L('Ngày nhận', 'Expected') : L('Ngày cần trả', 'Due date')}</span><b>${r.due ? fmtDate(r.due, true) : L('Không hẹn', 'No date')}</b></div><div><span>${L('Trạng thái', 'Status')}</span><b>${stLabel}${r.paidAt ? ' · ' + fmtDate(r.paidAt) : ''}</b></div><div><span>${L('Ghi ngày', 'Recorded')}</span><b>${fmtDate(r.created, true)}</b></div>${r.terms ? `<div><span>${L('Thoả thuận', 'Arrangement')}</span><b>${esc(tx(r.terms))}</b></div>` : ''}</div>
     <div class="mt16">${acts.join('')}</div>
     <div class="row-btns mt12"><button class="btn btn-ghost" data-act="editRecord" data-id="${r.id}">${I.edit} ${L('Sửa', 'Edit')}</button><button class="btn btn-ghost danger" data-act="deleteRecord" data-id="${r.id}">${I.trash} ${L('Xoá', 'Delete')}</button></div>`);
 }

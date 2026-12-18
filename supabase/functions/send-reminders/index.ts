@@ -29,23 +29,26 @@ function nextPayDate(payDay: number, today: string) {
 }
 
 function itemsFor(mine: Rec[], waiting: number, today: string, horizon: string, snooze: Record<string, string>): Item[] {
-  const out: Item[] = [];
+  const out0: Item[] = [];
+  // fictional demo records are labelled so nobody mistakes them for real debts
+  const out = { push(i: Item & { demo?: boolean }) { if (i.demo) i.text = { vi: i.text.vi + " (dữ liệu mẫu)", en: i.text.en + " (demo)" }; out0.push(i); } } as unknown as Item[];
+  const tag = (r: Rec) => !!(r.data?.demo || String(r.data?.id ?? "").startsWith("demo_"));
   for (const r of mine.filter((r) => r.kind === "loan")) {
     const l = r.data;
     if (!(l.balance > 0.5) || !l.payDay) continue;
     const due = nextPayDate(l.payDay, today);
     if (due > horizon || (snooze["loan:" + l.id] ?? "") > today || (l.paidCycles ?? []).includes(due.slice(0, 7))) continue;
     const amt = vnd(Math.min(l.monthly, l.balance));
-    out.push({ kind: "loan", due, text: { vi: `${l.provider}: ${amt} đến hạn ${dm(due)}`, en: `${l.provider}: ${amt} due ${dm(due)}` } });
+    out.push({ demo: tag(r), kind: "loan", due, text: { vi: `${l.provider}: ${amt} đến hạn ${dm(due)}`, en: `${l.provider}: ${amt} due ${dm(due)}` } });
   }
   for (const r of mine.filter((r) => r.kind === "informal")) {
     const x = r.data;
     if (x.status === "paid" || !x.due) continue;
-    if (x.dir === "out" && x.due <= horizon && x.due >= today) out.push({ kind: "out", due: x.due, text: { vi: `Trả ${x.person} ${vnd(x.amount)} trước ${dm(x.due)}`, en: `Pay ${x.person} ${vnd(x.amount)} by ${dm(x.due)}` } });
-    if (x.dir === "in" && x.due < today) out.push({ kind: "overdue", due: x.due, text: { vi: `${x.person} còn nợ bạn ${vnd(x.amount)} (hạn ${dm(x.due)})`, en: `${x.person} still owes you ${vnd(x.amount)} (due ${dm(x.due)})` } });
+    if (x.dir === "out" && x.due <= horizon && x.due >= today) out.push({ demo: tag(r), kind: "out", due: x.due, text: { vi: `Trả ${x.person} ${vnd(x.amount)} trước ${dm(x.due)}`, en: `Pay ${x.person} ${vnd(x.amount)} by ${dm(x.due)}` } });
+    if (x.dir === "in" && x.due < today) out.push({ demo: tag(r), kind: "overdue", due: x.due, text: { vi: `${x.person} còn nợ bạn ${vnd(x.amount)} (hạn ${dm(x.due)})`, en: `${x.person} still owes you ${vnd(x.amount)} (due ${dm(x.due)})` } });
   }
   if (waiting) out.push({ kind: "group", due: null, text: { vi: `${waiting} khoản chi nhóm chờ bạn xác nhận`, en: `${waiting} group expense${waiting > 1 ? "s" : ""} waiting for you` } });
-  return out;
+  return out0;
 }
 
 Deno.serve(async (req) => {

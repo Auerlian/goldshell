@@ -750,3 +750,7 @@ body.confirm-page { min-height: 100vh; display: flex; align-items: center; justi
 .sh-composer input { padding: 0 6px; }
 .sh-qa { white-space: normal; padding: 9px 8px; gap: 8px; font-size: 13px; }
 .sh-qa span { overflow: visible; text-overflow: clip; }
+.demo-tag { display: inline-block; vertical-align: 2px; font-size: 10px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: #EDE7FF; color: #4B3BA8; }
+.demo-note { margin: 12px 0 0; padding: 9px 12px; border-radius: 12px; background: #F4F1FF; color: #4B3BA8; font-size: 12.5px; line-height: 1.35; }
+.layer-body > .demo-note:first-child { margin-top: 0; margin-bottom: 12px; }
+.demo-note + .hero { margin-top: 12px; }

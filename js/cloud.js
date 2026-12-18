@@ -16,7 +16,7 @@ const Cloud = (() => {
   const enabled = !!(C.SUPABASE_URL && C.SUPABASE_ANON_KEY && window.supabase);
   const DEMO_STORE = 'goldshell.v1';
   const SEED_GROUPS = ['g_cafe', 'g_dalat'];
-  const STATE_KEYS = ['lang', 'onboarded', 'user', 'tone', 'prefs', 'finance', 'chat', 'events', 'read', 'snooze', 'applications', 'unlocked', 'payees'];
+  const STATE_KEYS = ['lang', 'onboarded', 'user', 'tone', 'prefs', 'finance', 'chat', 'events', 'read', 'snooze', 'applications', 'unlocked', 'payees', 'demo'];
   const KINDS = { informal: 'informal', loans: 'loan', payments: 'payment' };
   let sb = null, user = null, live = false, isNew = false;
   let synced = { state: '', rec: { informal: {}, loan: {}, payment: {} }, groups: {} };

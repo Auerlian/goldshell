@@ -14,7 +14,7 @@ function itemRow(it, dir) {
   const icon = it.kind === 'loan' ? `<span class="av av-ico" style="background:#F5F5F5">${I.wallet}</span>` : it.kind === 'group' ? avatar(it.sub, 40, findGroup(it.gid)?.emoji) : avatar(it.name);
   return `<button class="row" ${act}>
     ${icon}
-    <span class="row-main"><span class="row-title">${esc(it.name)}</span><span class="row-meta">${esc(it.sub)}</span></span>
+    <span class="row-main"><span class="row-title">${esc(it.name)}${DemoData.isDemo(it.kind === 'loan' ? findLoan(it.id) : it.kind === 'informal' ? findInf(it.id) : null) ? ' ' + demoTag() : ''}</span><span class="row-meta">${esc(it.sub)}</span></span>
     <span class="row-end"><b class="amt ${dir}">${dir === 'in' ? '+' : ''}${vnd(it.amount)}</b>${st}</span>
   </button>`;
 }
@@ -32,6 +32,7 @@ function homeTab() {
       <div class="greet-shelly" data-act="openChat">${shelly(70, 'happy', 'bob')}</div>
     </div>
 
+    ${demoNote()}
     ${S.loans.length ? loanHeroHTML(true) : ''}
     ${shellyCard()}
     ${campaignCarousel()}

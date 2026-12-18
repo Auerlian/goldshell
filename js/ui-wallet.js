@@ -62,6 +62,7 @@ function walletTab() {
   return `<div class="scr">
     <header class="top"><h1 class="title">${L('Ví vay thông minh', 'Smart Loan Wallet')}</h1><div class="row-flex">${bellBtn()}<button class="icon-btn gold" data-act="addLoan" aria-label="${L('Thêm khoản vay', 'Add loan')}">${I.plus}</button></div></header>
 
+    ${demoNote()}
     ${loanHeroHTML()}
 
     ${plannerEntry(plan)}
@@ -95,7 +96,7 @@ function walletTab() {
 function loanCard(l) {
   const n = nextDue(l), er = Engine.effRate(l), p = l.principal ? clamp(1 - l.balance / l.principal, 0, 1) : 0;
   return `<div class="loan-card" data-act="push" data-screen="loan" data-id="${l.id}">
-    <div class="lc-top"><span class="lc-name"><b>${esc(l.provider)}</b><span class="row-meta">${esc(tx(l.label))}</span></span><span class="pill ${er >= 25 ? 'coral' : er >= 15 ? 'gold' : 'grey'}">${L('Chi phí', 'Cost')} ≈${pct(er, 0)}/${L('năm', 'yr')}</span></div>
+    <div class="lc-top"><span class="lc-name"><b>${esc(l.provider)}${DemoData.isDemo(l) ? ' ' + demoTag() : ''}</b><span class="row-meta">${esc(tx(l.label))}</span></span><span class="pill ${er >= 25 ? 'coral' : er >= 15 ? 'gold' : 'grey'}">${L('Chi phí', 'Cost')} ≈${pct(er, 0)}/${L('năm', 'yr')}</span></div>
     <div class="lc-mid"><div><span class="muted tiny">${L('Bạn còn phải trả', 'You still need to pay')}</span><b class="lc-amt">${vnd(l.balance)}</b></div><div class="r"><span class="muted tiny">${L('Kỳ tới', 'Next')}</span><b>${vshort(Engine.dueAmount(l))} · ${fmtDate(n.date)}</b></div></div>
     <div class="prog"><i style="width:${p * 100}%"></i></div>
   </div>`;
@@ -114,6 +115,7 @@ function aggScreen(params) {
   const tab = UI.aggTab = params.tab || UI.aggTab || 'in';
   return `<div class="layer-head"><button class="icon-btn" data-act="back">${I.back}</button><h2>${L('Tất cả tiền nong', 'All money in one place')}</h2><span class="w40"></span></div>
   <div class="layer-body">
+    ${demoNote()}
     <div class="tabs"><button class="${tab === 'in' ? 'on' : ''}" data-act="aggTab" data-tab="in">${L('Thống kê khoản thu', 'Money coming in')}</button><button class="${tab === 'out' ? 'on' : ''}" data-act="aggTab" data-tab="out">${L('Thống kê khoản vay', 'Loans & payments')}</button></div>
     ${tab === 'in' ? aggIn() : aggOut()}
   </div>`;
@@ -179,7 +181,7 @@ function loanScreen({ id }) {
   const proj = Engine.projection(l, 6);
   const flag = t => ` <span class="flag">${t}</span>`;
   return `<div class="layer-head"><button class="icon-btn" data-act="back">${I.back}</button><h2>${esc(l.provider)}</h2><button class="icon-btn" data-act="editLoan" data-id="${l.id}" aria-label="${L('Sửa', 'Edit')}">${I.edit}</button></div>
-  <div class="layer-body">
+  <div class="layer-body">${demoNote()}
     <section class="card dark hero">
       <span class="muted-l">${esc(tx(l.label))}</span>
       <span class="muted-l">${L('Bạn còn phải trả', 'You still need to pay')}</span><div class="hero-amt">${vnd(l.balance)}</div>
@@ -218,7 +220,7 @@ const PRIORITIES = [['interest', '💰', P('Tiết kiệm tiền lãi', 'Pay les
 function plannerScreen(params) {
   if (params.why) { UI.showWhy = true; params.why = 0; }
   const head = `<div class="layer-head"><button class="icon-btn" data-act="back">${I.back}</button><h2>${L('Kế hoạch trả nợ', 'Repayment plan')}</h2><button class="icon-btn" data-act="editFinance" aria-label="${L('Sửa thông tin', 'Edit info')}">${I.edit}</button></div>`;
-  if (!S.finance) return head + `<div class="layer-body center-col">${shelly(120, 'think', 'bob')}<h2>${L('Shelly cần biết thêm một chút', 'Shelly needs a little more info')}</h2><p class="muted">${L('Thu nhập, chi tiêu, tiền tiết kiệm và mức dự phòng bạn muốn giữ. Chỉ 5 câu hỏi.', 'Your income, living costs, savings and the safety cushion you want. Just 5 questions.')}</p><button class="btn btn-gold btn-block mt16" data-act="starterOpen" data-s="plan">${L('Trả lời cùng Shelly', 'Answer with Shelly')}</button></div>`;
+  if (!S.finance) return head + `<div class="layer-body center-col">${demoNote()}${shelly(120, 'think', 'bob')}<h2>${L('Shelly cần biết thêm một chút', 'Shelly needs a little more info')}</h2><p class="muted">${L('Thu nhập, chi tiêu, tiền tiết kiệm và mức dự phòng bạn muốn giữ. Chỉ 5 câu hỏi.', 'Your income, living costs, savings and the safety cushion you want. Just 5 questions.')}</p><button class="btn btn-gold btn-block mt16" data-act="starterOpen" data-s="plan">${L('Trả lời cùng Shelly', 'Answer with Shelly')}</button></div>`;
   const p = currentPlan(), f = S.finance, pr = UI.priority || f.priority || 'interest';
   const scen = Engine.scenarioActive(UI.scenario) ? `<div class="scen-chip">${I.umbrella} ${L('Đang tính với cú sốc:', 'Planning for a shock:')} <b>${scenarioLabel(UI.scenario)}</b><button data-act="clearScenario" aria-label="${L('Bỏ', 'Clear')}">${I.x}</button></div>` : '';
   const seg = `<div class="seg prio">${PRIORITIES.map(([k, e, n]) => `<button class="${pr === k ? 'on' : ''}" data-act="priority" data-p="${k}"><span>${e}</span>${esc(tx(n))}</button>`).join('')}</div>`;
@@ -256,7 +258,7 @@ function plannerScreen(params) {
     </div>
     ${UI.showWhy ? whyPanel(p) : ''}`;
   }
-  return head + `<div class="layer-body">${seg}${scen}${body}
+  return head + `<div class="layer-body">${demoNote()}${seg}${scen}${body}
     <p class="tiny muted mt16 center">${L('Gợi ý mang tính tham khảo, được tính bằng công thức minh bạch – không phải tư vấn đầu tư. Ưu đãi đối tác không ảnh hưởng kết quả.', 'Guidance only, calculated with transparent formulas – not investment advice. Partner offers never influence results.')}</p></div>`;
 }
 function scenarioLabel(sc) {
@@ -297,9 +299,9 @@ function whyPanel(p) {
 /* ================= Stress test ================= */
 function stressScreen() {
   const head = `<div class="layer-head"><button class="icon-btn" data-act="back">${I.back}</button><h2>${L('Thử cú sốc tài chính', 'Stress test')}</h2><span class="w40"></span></div>`;
-  if (!S.finance) return head + `<div class="layer-body center-col">${shelly(110, 'think')}<p class="muted">${L('Cần thu nhập và tiền tiết kiệm của bạn trước.', 'Shelly needs your income and savings first.')}</p><button class="btn btn-gold btn-block" data-act="starterOpen" data-s="plan">${L('Trả lời cùng Shelly', 'Answer with Shelly')}</button></div>`;
+  if (!S.finance) return head + `<div class="layer-body center-col">${demoNote()}${shelly(110, 'think')}<p class="muted">${L('Cần thu nhập và tiền tiết kiệm của bạn trước.', 'Shelly needs your income and savings first.')}</p><button class="btn btn-gold btn-block" data-act="starterOpen" data-s="plan">${L('Trả lời cùng Shelly', 'Answer with Shelly')}</button></div>`;
   const sc = UI.stressDraft = UI.stressDraft || Object.assign({ incomeDrop: 30, rateUp: 0, oneOff: 0, extraMonthly: 0 }, UI.scenario || {});
-  return head + `<div class="layer-body" id="stressBody">${stressBody(sc)}</div>`;
+  return head + `<div class="layer-body" id="stressBody">${demoNote()}${stressBody(sc)}</div>`;
 }
 function stressBody(sc) {
   const f = S.finance, st = Engine.stress(S.loans, f, sc);
