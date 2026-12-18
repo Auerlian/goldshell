@@ -196,6 +196,7 @@ const A = {
 
   /* payments */
   quickPay: d => startQuickPay(d),
+  recordLoanPay: d => recordLoanPaySheet(d.id),
   payStep: d => { UI.flow.step = d.s; renderPay(); },
   payBank: d => { UI.flow.bank = d.b; UI.flow.step = 'auth'; renderPay(); },
   payApply: () => applyPayment(),

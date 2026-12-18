@@ -20,7 +20,7 @@ function boot(live) {
   });
   ctx.globalThis = ctx;
   const files = ['js/config.js', 'vendor/qrcode-generator-1.5.2.js', 'js/core.js', 'js/engine.js', 'js/data.js', 'js/debts.js', 'js/demo-data.js', 'js/visual.js', 'js/nlp.js', 'js/banks.js', 'js/vietqr.js', 'js/split.js',
-    live ? null : 'js/cloud.js', 'js/chat.js', 'js/ui-home.js', 'js/ui-wallet.js', 'js/ui-groups.js', 'js/group-shelly.js', 'js/ui-other.js', 'js/ui-debts.js', 'js/products.js', 'js/ui-products.js', 'js/ui-account.js', 'js/main.js'].filter(Boolean);
+    live ? null : 'js/cloud.js', 'js/chat.js', 'js/ui-home.js', 'js/ui-wallet.js', 'js/ui-groups.js', 'js/group-shelly.js', 'js/ui-other.js', 'js/ui-debts.js', 'js/products.js', 'js/lenders.js', 'js/ui-products.js', 'js/ui-account.js', 'js/main.js'].filter(Boolean);
   if (live) vm.runInContext(`var Cloud = { enabled: true, live: true, boot: () => new Promise(() => { }), isNew: false, schedule() { }, demoData: () => null, pushStatus: async () => 'off', saveProfile: async () => { } };`, ctx);
   for (const f of files) vm.runInContext(readFileSync(f, 'utf8'), ctx, { filename: f });
   vm.runInContext(`S = seedState('vi', 'Test'); S.onboarded = true; S.payees = {};

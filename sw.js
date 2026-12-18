@@ -1,10 +1,10 @@
 /* Goldshell service worker: offline app shell + push reminders. Bump VERSION on every deploy. */
-const VERSION = 'gs-2025-01-17';
+const VERSION = 'gs-2025-01-18';
 const SHELL = [
   './', 'css/styles.css', 'manifest.webmanifest', 'icon.svg',
   'vendor/supabase-2.120.0.js', 'vendor/qrcode-generator-1.5.2.js',
   'js/config.js', 'js/core.js', 'js/engine.js', 'js/data.js', 'js/debts.js', 'js/demo-data.js', 'js/visual.js', 'js/nlp.js', 'js/banks.js', 'js/vietqr.js', 'js/split.js',
-  'js/cloud.js', 'js/chat.js', 'js/ui-home.js', 'js/ui-wallet.js', 'js/ui-groups.js', 'js/group-shelly.js', 'js/ui-other.js', 'js/ui-debts.js', 'js/products.js', 'js/ui-products.js', 'js/ui-account.js', 'js/main.js'
+  'js/cloud.js', 'js/chat.js', 'js/ui-home.js', 'js/ui-wallet.js', 'js/ui-groups.js', 'js/group-shelly.js', 'js/ui-other.js', 'js/ui-debts.js', 'js/products.js', 'js/lenders.js', 'js/ui-products.js', 'js/ui-account.js', 'js/main.js'
 ];
 
 self.addEventListener('install', e => {

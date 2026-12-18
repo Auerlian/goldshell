@@ -904,3 +904,60 @@ button.card.soft-tile { width: 100%; text-align: left; }
   .gc-st b { font-size: 14.5px; }
   .gc-settle { padding: 0 12px; }
 }
+/* =========================================================
+   Loans page: lender logos (Lenders registry) and formal debt cards
+   ========================================================= */
+.ld { position: relative; flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; overflow: hidden; }
+.ld-logo { background: #FFFFFF; border: 1px solid #E5E2DC; }
+.ld-logo .ld-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ld-fb { display: none; }
+.ld.ld-fail .ld-img { display: none; }
+.ld.ld-fail .ld-fb { display: grid; place-items: center; width: 100%; height: 100%; color: #737373; }
+.ld-none { background: #F4F2ED; border: 1px solid #E5E2DC; color: #737373; }
+.ld .ic { width: 20px; height: 20px; }
+.ld-av { border-radius: 50%; }
+.ld-av .av { width: 40px !important; height: 40px !important; }
+/* credit card thumbnail: card aspect ratio 1.586 : 1, never stretched */
+.ld-card { width: 52px; height: 33px; border-radius: 5px; overflow: visible; }
+.ld-card .ld-img { width: 52px; height: 33px; object-fit: cover; border-radius: 5px; }
+.ld-cardart { position: relative; width: 52px; height: 33px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px rgba(25, 25, 25, .06); }
+.ld-cb { position: absolute; left: 5px; right: 4px; top: 4px; font-size: 6px; font-weight: 800; letter-spacing: .1px; line-height: 1; white-space: nowrap; overflow: hidden; }
+.ld-chip { position: absolute; left: 5px; top: 14px; width: 8px; height: 6px; border-radius: 1.5px; background: linear-gradient(135deg, #F3DE9C, #C7A04B); }
+.lw-media { flex: none; width: 52px; display: grid; place-items: center start; }
+/* coming up */
+.lw-up { padding-top: 4px; padding-bottom: 4px; }
+.lw-up .row { gap: 12px; padding: 12px 0; border-top: 1px solid #EFEDE8; }
+.lw-up .rows .row:first-child { border-top: 0; }
+.lw-up .lw-media { cursor: pointer; }
+.lw-up .row-title { color: #191919; }
+.lw-up .row-meta { color: #737373; }
+.lw-up .row-main { cursor: pointer; }
+.lw-rec { white-space: nowrap; background: #F4F2ED; color: #191919; }
+/* formal debt cards */
+.loan-list .lw-card { background: #FFFFFF; border: 1px solid #E5E2DC; border-radius: 18px; padding: 16px; }
+.loan-list .lw-card:hover { border-color: #F7C543; }
+.lw-card .lc-top { align-items: center; gap: 12px; }
+.lw-card .lc-name { flex: 1; min-width: 0; gap: 1px; }
+.lw-card .lc-name b { font-size: 16px; color: #191919; display: flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; overflow-wrap: break-word; min-width: 0; }
+.lw-card .lc-name .row-meta { color: #737373; font-size: 13px; }
+.lw-card .lc-top > .pill { align-self: flex-start; flex: none; white-space: nowrap; }
+.lw-card .lc-mid { margin-top: 12px; }
+.lw-card .lc-mid .muted { color: #737373; }
+.lw-card .lc-amt { color: #191919; }
+.lw-card .prog i { background: #F7C543; }
+.lw-pay-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.lw-up .lw-amt { color: #191919; font-weight: 700; }
+.lw-up .row-title { font-size: 15.5px; }
+.lw-up .btn-sm { padding: 0 14px; font-size: 13.5px; }
+@media (max-width: 359px) {
+  .lw-costw { display: none; }
+  .lw-media { width: 44px; }
+  .ld-card, .ld-card .ld-img, .ld-cardart { width: 44px; height: 28px; }
+  .lw-rec { padding: 0 10px; font-size: 13px; }
+  .lw-card { padding: 14px; }
+  .lw-card .lc-top { gap: 10px; }
+  .lw-card .lc-amt { font-size: 18px; }
+  .lw-up .row { gap: 10px; }
+}
+.lw-up .row-meta { white-space: normal; overflow: visible; line-height: 1.35; }
+.lw-up .row-meta .lw-when { white-space: nowrap; }

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 // the group chat screen needs the UI scripts on top of the core ones
 const app = loadApp();
-for (const f of ['js/visual.js', 'js/ui-groups.js']) vm.runInContext(readFileSync(f, 'utf8'), app.ctx, { filename: f });
+for (const f of ['js/ui-groups.js']) vm.runInContext(readFileSync(f, 'utf8'), app.ctx, { filename: f });
 const T0 = new Date(2026, 11, 18, 6, 40).getTime(), min = 60000;
 app.run(`S.lang = 'en'; var shellyBusy; G = { id: 'gx', kind: 'group', name: 'Hihi baby', emoji: '👥', settleDay: 31, settlements: [],
   members: [{ id: 'me', name: 'Test', role: 'admin' }, { id: 'm_l', name: 'Khánh Linh' }],

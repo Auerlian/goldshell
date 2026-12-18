@@ -75,10 +75,10 @@ function walletTab() {
 
     <section class="sec">
       <div class="sec-head"><h2>${L('Sắp đến hạn', 'Coming up')}</h2></div>
-      <div class="card"><div class="rows">${nexts.map(i => `<div class="row">
-          <span class="av av-ico" style="background:${i.status === 'overdue' ? '#FDE7E2' : '#FFF5D6'}">${I.cal}</span>
-          <span class="row-main" data-act="push" data-screen="loan" data-id="${i.id}"><span class="row-title">${esc(i.name)} · ${vshort(i.amount)}</span><span class="row-meta ${i.status === 'overdue' ? 'coral-t' : ''}">${relDate(i.due) === fmtDate(i.due) ? fmtDate(i.due) : relDate(i.due) + ' · ' + fmtDate(i.due)}</span></span>
-          <button class="btn btn-sm btn-dark" data-act="quickPay" data-kind="loan" data-id="${i.id}">${L('Trả ngay', 'Pay now')}</button></div>`).join('') || `<div class="empty">${L('Không có khoản nào', 'Nothing due')}</div>`}</div></div>
+      <div class="card lw-up"><div class="rows">${nexts.map(i => { const l = findLoan(i.id); return `<div class="row">
+          <span class="lw-media" data-act="push" data-screen="loan" data-id="${i.id}">${Lenders.html(l)}</span>
+          <span class="row-main" data-act="push" data-screen="loan" data-id="${i.id}"><span class="row-title">${esc(i.name)}</span><span class="row-meta ${i.status === 'overdue' ? 'coral-t' : ''}"><b class="lw-amt">${vshort(i.amount)}</b> · <span class="lw-when">${relDate(i.due) === fmtDate(i.due) ? fmtDate(i.due) : relDate(i.due)}</span>${relDate(i.due) === fmtDate(i.due) ? '' : ` · <span class="lw-when">${fmtDate(i.due)}</span>`}</span></span>
+          ${payButton(l)}</div>`; }).join('') || `<div class="empty">${L('Không có khoản nào', 'Nothing due')}</div>`}</div></div>
     </section>
 
     <section class="sec">
@@ -95,15 +95,42 @@ function walletTab() {
   </div>`;
 }
 
+/** "Pay now" only when a real payment route exists (a saved lender account for VietQR); otherwise the user records it. */
+const canPayLoan = l => !!(l && isLive() && l.payAccount && l.payAccount.bin && l.payAccount.account);
+function payButton(l) {
+  return canPayLoan(l)
+    ? `<button class="btn btn-sm btn-dark" data-act="quickPay" data-kind="loan" data-id="${l.id}">${L('Trả ngay', 'Pay now')}</button>`
+    : `<button class="btn btn-sm btn-ghost lw-rec" data-act="recordLoanPay" data-id="${l.id}">${L('Ghi nhận đã trả', 'Record payment')}</button>`;
+}
+/** Share of the borrowed amount repaid: from the original principal, or from recorded repayments when it isn't known. */
+function loanProgress(l) {
+  const repaid = sum(S.payments.filter(p => p.kind === 'loan' && p.refId === l.id).map(p => p.principalPart || 0));
+  const orig = l.principal || (l.balance + repaid);
+  return orig > 0 ? clamp(1 - l.balance / orig, 0, 1) : 0;
+}
+const LOAN_KIND = { bank: P('Vay ngân hàng', 'Bank loan'), card: P('Thẻ tín dụng', 'Credit card'), consumer: P('Vay tiêu dùng', 'Consumer finance'), bnpl: P('Mua trước trả sau', 'Pay later') };
 function loanCard(l) {
-  const n = nextDue(l), er = Engine.effRate(l), p = l.principal ? clamp(1 - l.balance / l.principal, 0, 1) : 0;
-  return `<div class="loan-card" data-act="push" data-screen="loan" data-id="${l.id}">
-    <div class="lc-top"><span class="lc-name"><b>${esc(l.provider)}${DemoData.isDemo(l) ? ' ' + demoTag() : ''}</b><span class="row-meta">${esc(tx(l.label))}</span></span>${l.rate == null ? `<span class="pill gold">${L('Chưa rõ lãi suất', 'Rate unknown')}</span>` : `<span class="pill ${er >= 25 ? 'coral' : er >= 15 ? 'gold' : 'grey'}">${L('Chi phí', 'Cost')} ≈${pct(er, 0)}/${L('năm', 'yr')}</span>`}</div>
+  const n = nextDue(l), er = Engine.effRate(l), p = loanProgress(l);
+  const kind = tx(l.label) || tx(LOAN_KIND[l.kind] || '') || '';
+  return `<div class="loan-card lw-card" data-act="push" data-screen="loan" data-id="${l.id}">
+    <div class="lc-top"><span class="lw-media">${Lenders.html(l)}</span><span class="lc-name"><b>${esc(l.provider)}${DemoData.isDemo(l) ? ' ' + demoTag() : ''}</b><span class="row-meta">${esc(kind)}</span></span>${l.rate == null ? `<span class="pill gold">${L('Chưa rõ lãi suất', 'Rate unknown')}</span>` : `<span class="pill ${er >= 25 ? 'coral' : er >= 15 ? 'gold' : 'grey'}" title="${L('Chi phí vay mỗi năm', 'Annual borrowing cost')}"><span class="lw-costw">${L('Chi phí', 'Cost')} </span>≈${pct(er, 0)}/${L('năm', 'yr')}</span>`}</div>
     <div class="lc-mid"><div><span class="muted tiny">${L('Bạn còn phải trả', 'You still need to pay')}</span><b class="lc-amt">${vnd(l.balance)}</b></div><div class="r"><span class="muted tiny">${L('Kỳ tới', 'Next')}</span><b>${vshort(Engine.dueAmount(l))} · ${fmtDate(n.date)}</b></div></div>
-    <div class="prog"><i style="width:${p * 100}%"></i></div>
+    <div class="prog" role="progressbar" aria-label="${L('Đã trả', 'Repaid')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}"><i style="width:${p * 100}%"></i></div>
   </div>`;
 }
-
+/** Record an instalment paid outside Goldshell (no payment route): same update as a completed payment. */
+function recordLoanPaySheet(id) {
+  const t = payTarget({ kind: 'loan', id }); if (!t) return;
+  const l = findLoan(id); if ((l.paidCycles || []).includes(t.cycle)) return toast(L('Kỳ này đã được thanh toán', 'This instalment is already paid'));
+  UI.flow = { type: 'pay', step: 'record', t };
+  openSheet(`<h2 class="sheet-title">${L('Ghi nhận khoản đã trả', 'Record a payment')}</h2>
+    <div class="pay-card"><div class="lw-pay-head">${Lenders.html(l)}<span class="row-main"><b>${esc(l.provider)}</b><span class="row-meta">${esc(tx(l.label) || '')}</span></span></div>
+      <span class="muted tiny">${L('Số tiền kỳ này', 'This instalment')}</span><div class="pay-amt">${vnd(t.amount)}</div>
+      <div class="kv"><div><span>${L('Hạn', 'Due')}</span><b>${fmtDate(t.due, true)}</b></div></div></div>
+    <p class="tiny muted">${L('Goldshell không thấy được giao dịch ngân hàng. Chỉ ghi nhận khi bạn đã trả xong cho bên cho vay.', 'Goldshell can\'t see bank transactions. Only record it once you have paid the lender.')}</p>
+    <button class="btn btn-gold btn-block mt12" data-act="payApply">${I.check} ${L('Tôi đã trả kỳ này', 'I\'ve paid this instalment')}</button>
+    <button class="btn btn-ghost btn-block mt8" data-act="quickPay" data-kind="loan" data-id="${l.id}">${isLive() ? L('Thêm tài khoản để trả bằng VietQR', 'Add the lender\'s account to pay by VietQR') : L('Thử thanh toán mô phỏng', 'Try the simulated payment')}</button>`);
+}
 function plannerEntry(plan) {
   if (!plan) return `<section class="card cream planner-entry" data-act="starterOpen" data-s="plan">
       ${shelly(54, 'think')}<div class="row-main"><b>${L('Nên trả khoản nào trước?', 'Which loan should you pay first?')}</b><span class="row-meta">${L('Trả lời 5 câu hỏi nhanh, Shelly tính giúp bạn.', 'Answer 5 quick questions and Shelly will work it out.')}</span></div>${I.right}</section>`;
