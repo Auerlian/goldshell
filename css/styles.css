@@ -795,3 +795,5 @@ body.confirm-page { min-height: 100vh; display: flex; align-items: center; justi
 .top-carousel .camp { height: 160px; min-height: 0; }
 .top-carousel .gsc-card { flex: 0 0 254px; width: 254px; }
 .top-carousel .gsc-scene { width: 254px; height: 160px; aspect-ratio: auto; }
+.includes .row-meta { white-space: normal; overflow: visible; text-overflow: clip; }
+button.card.soft-tile { width: 100%; text-align: left; }

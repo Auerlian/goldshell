@@ -5,9 +5,14 @@ Goldshell is a bilingual (Vietnamese/English) mobile web app for people in Vietn
 - Live: https://goldshell.pages.dev
 - Code: https://github.com/Auerlian/goldshell
 
-This report shows how the project progressed from the original click-through prototype to the current live product:
+This report follows the project through three stages, each with screenshots:
+- **Stage 1, prototype (10 Dec):** a click-through demo with all data in the browser.
+- **Stage 2, first live version (16 Dec):** the version covered by the previous edition of this report.
+- **Stage 3, now (18 Dec):** formal and informal debts treated differently, a redesigned home screen, a shared demo dataset for real accounts, and fixes for the problems the first real users hit.
+
+Contents:
 1. What the demo does, and what is real versus simulated
-2. How it changed, with before-and-after screenshots
+2. How it changed, with screenshots of all three stages
 3. The architecture
 4. The finance logic
 5. How it was built
@@ -22,11 +27,14 @@ The site has two modes:
 - **Try it with sample data** runs entirely in the browser with sample loans, debts and groups. Anything that needs another person or an outside service is simulated and labelled.
 - **Sign in with Google** stores data in the user's account, syncs it across devices, and works with real people.
 
-| Journey | Original prototype (10 Dec) | Now (16 Dec) |
+| Journey | Original prototype (10 Dec) | Now (18 Dec) |
 |---|---|---|
-| **Record a debt by chatting** | `Mua cafe cho Linh 60k, cuối tháng Linh trả` → confirm card. Rule-based parser only. | Same, plus a Gemini fallback when the rules can't parse a message (signed in). |
-| **Add a loan** | Chat or form. "Read a contract photo" returned a fixed sample result. | Photos are read by Gemini, with the user's consent. |
-| **Repayment plan and stress test** | 6 strategies, recommendation, *Why?*, sliders. | Unchanged; the maths was already real. |
+| **Home** | Greeting, fictional partner banners, chat box. | **Loan balance box** first, then a **Shelly card** with one live insight from the user's own data ("You have ₫700,000 due in 2 days") and a single composer, then a swipeable row with the Tết campaign and real credit cards. |
+| **Record a debt by chatting** | `Mua cafe cho Linh 60k, cuối tháng Linh trả` → confirm card. Rule-based parser only. | Same, plus a Gemini fallback when the rules can't parse a message (signed in). Shelly also understands **repayments** ("Linh paid me back 20k") and **forgiveness** ("Dad said I don't need to pay him back"). |
+| **Debts with friends and family** | One kind of debt with a due date; anything late was "overdue". | **Informal debts** have an arrangement: fixed date, no fixed deadline, when affordable, or repayment optional. Only a fixed date can be overdue. Partial repayments, agreed interest, *Mark settled* and *Forgiven*. |
+| **Add a loan** | Chat or form. "Read a contract photo" returned a fixed sample result. | Photos are read by Gemini, with the user's consent. Fields the user doesn't know stay marked **Unknown** instead of becoming 0. |
+| **Repayment plan and stress test** | 6 strategies, recommendation, *Why?*, sliders. | Same maths, now including informal debts: those with a fixed date are **required**; flexible ones are **optional** and only included if the user switches them on. |
+| **Sample data for real accounts** | Not applicable. | The 7 accounts that existed on 18 Dec received 15 clearly labelled fictional records. **Clear demo data** and **Restore sample data** are in Profile. |
 | **Groups** | One person's view. Other members' confirmations and invites were simulated buttons. | Real members, **email invites with Accept/Decline**, **admins**, live updates, **@shelly** in the chat, **flexible splits**, **private 1:1 chats** for personal debts, edit and delete after confirming. |
 | **Friend confirms a debt** | Mock-up of a web page. | A real link (`/confirm#t=…`) that works without an account. It can also be emailed. |
 | **Pay someone** | Fake QR code and fake bank app. | A real **VietQR** code that any Vietnamese banking app can scan. The user marks it paid. |
@@ -39,10 +47,10 @@ The site has two modes:
 | Real | Still simulated, or not available |
 |---|---|
 | Google sign-in, cloud sync, offline cache | Automatic bank transaction checks (users mark payments themselves) |
-| Repayment maths, stress test, group netting, split engine | Linking bank accounts |
+| Repayment maths (formal and informal), stress test, group netting, split engine | Linking bank accounts |
 | Rule-based parser plus Gemini for chat, @shelly and photo reading | Face ID / fingerprint lock |
 | Group invites, admins, private chats, edit/delete | In demo mode only: other members' confirmations ("Simulate: Linh confirms") |
-| Debt confirmation links, VietQR codes | |
+| Debt confirmation links, VietQR codes | In real accounts: the 15 demo records are fictional, marked DEMO, and can be removed |
 | Push and email reminders, invite and confirmation emails (Brevo) | |
 | Credit card library, managed in Supabase | |
 
@@ -50,7 +58,7 @@ The site has two modes:
 
 ## 2. Progression
 
-### Timeline (16 commits)
+### Timeline (24 commits)
 
 | Date | Step | What changed |
 |---|---|---|
@@ -64,19 +72,35 @@ The site has two modes:
 | 16 Dec | Card library | 6 real credit cards in a Supabase table, flip cards, comparison. |
 | 16 Dec | Groups v2 | Email invites, admins, @shelly, flexible splits, private chats, edit/delete, due-date reminders. |
 | 16 Dec | AI and keys | Gemini 3.5 Flash-Lite, retries, push keys, email on. |
-| 16 Dec | Navigation | Notifications moved to a top-right bell. |
+| 16 Dec | Navigation | Notifications moved to a top-right bell. *(Stage 2: previous report.)* |
+| 17 Dec | Groups fix | Creating a group failed for real users; fixed in the database. Cards merged into the home carousel. Service worker switched to network-first so a deploy reaches users straight away. |
+| 18 Dec | Sync fix | Changes made just before a refresh are kept and sent first. The database creates invites itself. Badge for pending invites on Groups. |
+| 18 Dec | Home redesign | Loan balance box, Shelly card with live insights and one composer, banner-sized cards. |
+| 18 Dec | Demo dataset | 15 fictional records for existing accounts, labelled everywhere, with Clear/Restore. |
+| 18 Dec | Formal vs informal | Arrangements, partial repayments, interest, forgive/settle, new Shelly intents, required versus flexible planning. |
+| 18 Dec | Polish | Home demo banner and card note removed; card backs fixed. *(Stage 3: this report.)* |
 
-**Size:** 91 files changed and about 7,100 lines added since the prototype. There are now 4 database migrations, 5 server functions and 41 automated tests.
+**Size:**
 
-### Before and after
+| | Stage 1 → Stage 2 | Stage 2 → Stage 3 | Total since the prototype |
+|---|---|---|---|
+| Files changed | 91 | 43 | 114 |
+| Lines added / removed | ≈ +7,100 | +1,122 / −150 | +8,251 / −201 |
+| Database migrations | 4 | +2 (6) | 6 |
+| Server functions | 5 | 5 | 5 |
+| Automated tests | 41 | +11 (52) | 52 |
 
-Both versions were driven through the same journeys in headless Chrome at phone size (`docs/screens/before`, `docs/screens/after`).
+All screenshots were taken in headless Chrome at phone size (400 × 820), driving the same journeys on each version.
+
+### Stage 1 → Stage 2: prototype to first live version
+
+Folders: `docs/screens/before` and `docs/screens/after` (home images from `docs/screens/v2`, taken from the Stage 2 commit `539eb7f`).
 
 <table>
-<tr><th>Before (original prototype)</th><th>After (today)</th><th>What changed</th></tr>
+<tr><th>Stage 1 (prototype)</th><th>Stage 2 (16 Dec)</th><th>What changed</th></tr>
 <tr><td><img src="screens/before/00-start.png" width="200"></td><td><img src="screens/after/00-start.png" width="200"></td><td>Start: language picker only → <b>Sign in with Google</b> or try the sample data.</td></tr>
-<tr><td><img src="screens/before/01-home.png" width="200"></td><td><img src="screens/after/01-home.png" width="200"></td><td>Home: the fictional partner banners are gone; the carousel keeps the Tết card only. The bell sits top-right and the bottom bar has 4 tabs (Alerts removed).</td></tr>
-<tr><td></td><td><img src="screens/after/10-home-cards.png" width="200"></td><td>Credit cards now share the top swipeable row with the Tết campaign, followed by an <b>All cards</b> tile and a "no partnership" note.</td></tr>
+<tr><td><img src="screens/before/01-home.png" width="200"></td><td><img src="screens/v2/01-home.png" width="200"></td><td>Home: the fictional partner banners are gone; the carousel keeps the Tết card only. The bell sits top-right and the bottom bar has 4 tabs (Alerts removed).</td></tr>
+<tr><td></td><td><img src="screens/v2/10-home-library.png" width="200"></td><td>New: <b>credit card library</b> strip under the Tết card, with real products, illustrative artwork and a "no partnership" note.</td></tr>
 <tr><td><img src="screens/before/02-chat.png" width="200"></td><td><img src="screens/after/02-chat.png" width="200"></td><td>Chat: the same confirm-first flow. When signed in, messages the rules can't parse go to Gemini.</td></tr>
 <tr><td><img src="screens/before/03-loans.png" width="200"></td><td><img src="screens/after/03-loans.png" width="200"></td><td>Loans: the bell has been added to the header; the screen is otherwise unchanged.</td></tr>
 <tr><td><img src="screens/before/04-planner.png" width="200"></td><td><img src="screens/after/04-planner.png" width="200"></td><td>Planner: unchanged. The finance engine was already real.</td></tr>
@@ -94,6 +118,39 @@ Both versions were driven through the same journeys in headless Chrome at phone 
 <tr><td><img src="screens/before/09-profile.png" width="200"></td><td><img src="screens/after/09-profile.png" width="200"></td><td>Profile: bell added. When signed in, there's an Account section with email, bank account for VietQR, sign out, sign out everywhere and delete account.</td></tr>
 </table>
 
+### Stage 2 → Stage 3: what changed since the last report
+
+Folders: `docs/screens/v2` (Stage 2, commit `539eb7f`) and `docs/screens/now` (Stage 3). The Stage 3 screens use the demo dataset that real accounts received, so the numbers differ from the Stage 2 sample data.
+
+<table>
+<tr><th>Stage 2 (16 Dec)</th><th>Stage 3 (18 Dec)</th><th>What changed</th></tr>
+<tr><td colspan="3"><b>Home</b></td></tr>
+<tr><td><img src="screens/v2/01-home.png" width="200"></td><td><img src="screens/now/01-home.png" width="200"></td><td>The home screen opens on what matters most: a <b>loan balance box</b> with the amount still to pay, % of principal repaid, debt-free date, monthly payments and interest saved by the plan. The greeting uses the account name.</td></tr>
+<tr><td><img src="screens/v2/10-home-library.png" width="200"></td><td><img src="screens/now/02-shelly-card.png" width="200"></td><td>The <b>Shelly card</b> replaces a fixed slogan and a row of chips. It shows one live insight worked out from the user's data (here ₫700,000 due in 2 days) with a link to act on it, a single composer (attach, voice, send) and four tiles: record a debt, split a bill, add a loan, plan repayments.</td></tr>
+<tr><td></td><td><img src="screens/now/03-promo-row.png" width="200"></td><td>Credit cards moved into the top swipeable row at banner size (254 × 160), after the Tết card and before an <b>All cards</b> tile. Tapping flips a card to its fee, FX fee and main benefit. The separate "Credit card library" heading and note left the home screen; the library screen keeps its source notes.</td></tr>
+<tr><td></td><td><img src="screens/now/21-home-vi.png" width="200"></td><td>The same home screen in Vietnamese, with Vietnamese number formatting (57.350.000 ₫, 5,49 tr).</td></tr>
+<tr><td colspan="3"><b>Loans: formal and informal debts</b></td></tr>
+<tr><td><img src="screens/v2/03-loans.png" width="200"></td><td><img src="screens/now/04-loans.png" width="200"></td><td>Loans opens with the same balance box. A note says the account includes fictional demo data and how to remove it.</td></tr>
+<tr><td></td><td><img src="screens/now/05-loans-totals.png" width="200"></td><td>New <b>totals by type</b>: formal debts (banks, cards, instalments) 57.35M, informal debts 8.9M split into dated 6.9M and flexible 2M, groups 1.1M. Total owed 67.35M. Below it, Shelly's suggestion for this month.</td></tr>
+<tr><td></td><td><img src="screens/now/06-informal-debts.png" width="200"></td><td>New <b>Informal debts</b> list for friends, family and colleagues. Each shows its arrangement: a due date, or "When affordable" for Mẹ. Debts without an agreed date are never shown as overdue.</td></tr>
+<tr><td></td><td><img src="screens/now/07-informal-sheet.png" width="200"></td><td>An informal debt opens with its terms and actions: Pay now (VietQR), Paid part, Change arrangement, Mark settled, <b>Mẹ forgave it</b>, Edit and Delete.</td></tr>
+<tr><td></td><td><img src="screens/now/08-arrangement-form.png" width="200"></td><td>The form asks for the repayment arrangement: <b>fixed date</b>, <b>no fixed deadline</b>, <b>when affordable</b> or <b>repayment optional</b>. Notes, reminder and agreed interest sit under "More".</td></tr>
+<tr><td></td><td><img src="screens/now/09-formal-detail.png" width="200"></td><td>Formal loan details mark missing figures as <b>unknown</b> instead of 0, and show the true effective cost of a flat-rate loan (FE Credit: 28% advertised, about 42% a year now).</td></tr>
+<tr><td><img src="screens/v2/04-planner.png" width="200"></td><td><img src="screens/now/10-plan-includes.png" width="200"></td><td>The repayment plan now says <b>what it includes</b>. Required: the 6 formal debts (5.49M a month) and informal debts with a date, each on its date. Flexible: Mẹ's 2M, left out unless the user switches it on ("nobody requires it"). Not included: settled or forgiven debts and money owed to you.</td></tr>
+<tr><td colspan="3"><b>Shelly</b></td></tr>
+<tr><td><img src="screens/v2/02-chat.png" width="200"></td><td><img src="screens/now/12-shelly-informal-card.png" width="200"></td><td>"I borrowed 2 million from Mum": Shelly recognises a family debt and asks what was agreed about paying it back. "When I can afford it" becomes an <b>informal, family borrowing, when affordable</b> record. Nothing is saved until Confirm.</td></tr>
+<tr><td></td><td><img src="screens/now/13-shelly-formal-unknown.png" width="200"></td><td>A Vietcombank loan where the user doesn't know the rate or months left: the card says <b>Unknown – please confirm later</b>, treats the method as reducing balance, and labels the payoff date as an estimate. Before, an unknown rate showed as "≈0%".</td></tr>
+<tr><td></td><td><img src="screens/now/14-shelly-forgive.png" width="200"></td><td>New intent: "Dad said I don't need to pay him back anymore" finds the 5,000,000 ₫ owed to <b>Bố</b> and offers to mark it forgiven, which removes it from balances once confirmed.</td></tr>
+<tr><td></td><td><img src="screens/now/15-shelly-repay.png" width="200"></td><td>New intent: "Linh paid me back 20k" is recorded as a <b>repayment</b> against Linh's debt (₫30,000 left), not as a new debt.</td></tr>
+<tr><td colspan="3"><b>Groups, notifications, profile</b></td></tr>
+<tr><td><img src="screens/v2/05-groups.png" width="200"></td><td><img src="screens/now/16-groups.png" width="200"></td><td>Groups now work for real accounts (see errors 18 to 20). The list shows totals and expenses waiting for your confirmation; pending invites get a badge on the Groups tab.</td></tr>
+<tr><td><img src="screens/v2/13-shelly-split.png" width="200"></td><td><img src="screens/now/17-group-shelly.png" width="200"></td><td>@shelly in a group is unchanged: the same split, worked out by the split engine, with "Next time, save without asking".</td></tr>
+<tr><td><img src="screens/v2/08-notifications.png" width="200"></td><td><img src="screens/now/18-notifications.png" width="200"></td><td>Notifications now include informal debts with a fixed date ("Pay Quang Minh soon"), alongside loan due dates and group expenses.</td></tr>
+<tr><td><img src="screens/v2/09-profile.png" width="200"></td><td><img src="screens/now/19-profile.png" width="200"></td><td>Profile has <b>Clear demo data</b> or <b>Restore sample data</b>, so real accounts can start from an empty wallet.</td></tr>
+<tr><td><img src="screens/v2/11-library.png" width="200"></td><td><img src="screens/now/20-library.png" width="200"></td><td>Card library: unchanged apart from the shared card styles.</td></tr>
+<tr><td><img src="screens/v2/19-sign-in.png" width="200"></td><td><img src="screens/now/00-sign-in.png" width="200"></td><td>Sign-in: unchanged.</td></tr>
+</table>
+
 ---
 
 ## 3. Architecture
@@ -101,20 +158,22 @@ Both versions were driven through the same journeys in headless Chrome at phone 
 ```mermaid
 flowchart LR
   subgraph Browser["Browser · static web app (no build step)"]
-    UI["Screens<br/>ui-home · ui-wallet · ui-groups · ui-products · ui-account · ui-other"]
+    UI["Screens<br/>ui-home · ui-wallet · ui-debts · ui-groups · ui-products · ui-account · ui-other"]
     Chat["Shelly chat<br/>chat.js"]
     GS["@shelly in groups<br/>group-shelly.js"]
     NLP["Rule-based parser<br/>nlp.js"]
     Eng["Finance engine<br/>engine.js"]
+    Debts["Formal / informal debts<br/>debts.js"]
+    Demo["Demo dataset<br/>demo-data.js"]
     Split["Split engine<br/>split.js"]
     Data["State + balances + netting<br/>data.js"]
     QR["VietQR<br/>vietqr.js"]
-    Cloud["Sync layer<br/>cloud.js"]
-    SW["Service worker<br/>offline + push"]
+    Cloud["Sync layer + pending queue<br/>cloud.js"]
+    SW["Service worker<br/>network-first + push"]
   end
   subgraph Supabase["Supabase · Singapore region"]
     Auth["Auth (Google OAuth)"]
-    DB[("Postgres + row-level security<br/>profiles · records · groups · members · invites · messages · products")]
+    DB[("Postgres + row-level security<br/>profiles · records · groups · members · invites (auto-created by trigger) · messages · products · demo_provisioning")]
     RT["Realtime"]
     F1["confirm"]
     F2["shelly-ai"]
@@ -134,6 +193,8 @@ flowchart LR
   Chat -. "rules failed" .-> Cloud
   GS -. "names masked as M1, M2…" .-> Cloud
   UI --> Eng
+  UI --> Debts --> Eng
+  Demo --> Data
   UI --> Data
   UI --> QR
   Data <--> Cloud <--> DB
@@ -151,12 +212,14 @@ flowchart LR
 1. **The AI never produces numbers.** Gemini and the rules only describe what the user said: who, how much, how the cost is split, when it's due. Amounts come from `engine.js` and `split.js`, which are deterministic and unit-tested.
 2. **Confirm before saving.** Every parsed debt or split appears as a card. In groups, the person who owes must also confirm before it counts. Users can opt in to "save without asking next time", which keeps an Undo button.
 3. **Personal versus group.** A debt between two people lives in their private chat. A split between three or more lives in the group. Group balances are derived from confirmed expenses and settlements, never stored.
-4. **One codebase, two modes.** The screens work on an in-memory state. Demo mode saves it locally; signed-in mode diffs it against the last synced copy and pushes changes to Supabase.
-5. **Enforced on the server.**
+4. **One codebase, two modes.** The screens work on an in-memory state. Demo mode saves it locally; signed-in mode diffs it against the last synced copy and pushes changes to Supabase. Changes not yet sent are kept in a pending queue in the browser and sent **before** the next load, so a refresh can't lose them.
+5. **Formal and informal debts are different things.** Banks, cards and instalment loans have contracts, rates and fixed monthly payments. Debts with friends and family have an *arrangement*, and only a fixed date can make one overdue. `debts.js` holds these rules; the finance engine only sees what the user is required to pay, plus flexible debts if the user opts in.
+6. **Demo data is always labelled.** Records from `demo-data.js` carry a DEMO tag on every screen that shows them, and can be removed in one tap. `scripts/provision-demo.mjs` gave them only to accounts created before 18 Dec 08:00 UTC, once each, recorded in `demo_provisioning`.
+7. **Enforced on the server.**
    - **Access:** row-level security limits people to their own rows and to groups where they're an active member.
-   - **Permissions:** admin actions, invites, editing and deleting go through checked database functions.
+   - **Permissions:** admin actions, invites, editing and deleting go through checked database functions. A trigger creates the invite row whenever someone is added to a group by email, so the app can't forget to.
    - **Secrets:** the Gemini, Brevo and push keys live only in server secrets.
-6. **Informational catalogue.** The card library is public, read-only, identical for every user and never ranked by personal data.
+8. **Informational catalogue.** The card library is public, read-only, identical for every user and never ranked by personal data.
 
 ---
 
@@ -169,22 +232,31 @@ All amounts are in VND.
 - **Flat rate** (common in consumer finance): monthly interest = *original* principal × rate ÷ 12. On the sample FE Credit loan this is 525,000 ₫ a month, against 320,793 ₫ for the same balance on a reducing rate. Its effective rate is 34.4%, not the advertised 21%.
 - **Derived rate:** if the user doesn't know their rate, the engine solves the annuity formula *M = P·i / (1 − (1+i)⁻ⁿ)* by bisection. For 20M borrowed, 2M a month for 12 months, it finds **35.1% a year**, shown as "estimated from payments".
 
-### 4.2 Repayment plan: safety first, then cost
+### 4.2 Informal debts (`debts.js`)
+- **Outstanding** = amount + agreed simple interest − repayments, and 0 once settled or forgiven.
+- **Interest** is simple, on the principal still outstanding, counted day by day between repayments: principal × rate × days ÷ 365. Most informal debts have no interest, and the field is optional.
+- **Arrangements:** *fixed date* (a due date; can be overdue), *no fixed deadline*, *when affordable* and *repayment optional*. The last three never show as overdue and never trigger "late" wording.
+- **Required versus flexible:** debts I owe with a fixed date are *required*; the others are *flexible*. Money owed to me, settled and forgiven debts are left out of my plan.
+- **Names:** "Dad", "Bố" and "ba" match the same person, but accents are kept when comparing, so "me" (me) never matches "Mẹ" (Mum).
+
+### 4.3 Repayment plan: safety first, then cost
 1. **Capacity** = income − essential costs − required loan payments. If it's negative, the plan shows a shortfall and how long savings would last, and recommends nothing extra.
 2. **Emergency reserve** = 1, 3 or 6 months of essential costs, raised to cover an active stress scenario.
 3. **Six strategies** are simulated month by month over the same horizon: Baseline, Avalanche, Snowball, Cash Flow Index, Maturity and Liquidity. Required payments come first; extra money is applied net of early-repayment fees.
+   - **Informal debts in the simulation:** `planObligations()` lists the required informal debts with their dates (anything already past due counts this month), and the flexible total with a monthly amount (by default a twelfth of the total, at least 100,000 ₫). `Engine.informalOutflows()` turns these into money leaving savings in the right month. Flexible debts are added only if the user switches on *Include flexible repayments*.
+   - The stress test also counts required informal debts due in the next 6 months.
 4. **Safety filter:** any strategy that lets savings fall below the reserve is dropped.
 5. **Pick:** by the user's priority: least interest, fastest, or safest.
 
-**Worked example (sample data):** income 28M, essential costs 12M, savings 40M.
+**Worked example ("Try it with sample data"):** income 28M, essential costs 12M, savings 40M.
 - Required payments are 10.99M, leaving 5.01M of capacity. The reserve is 36M.
 - **Current schedule:** debt-free in 42 months, 49.5M interest and fees.
 - **Recommended:** debt-free in 19 months, 26.5M. That's **23.1M saved, 23 months sooner**, starting with 9.008M extra to TPBank this month.
 
-### 4.3 Stress test
+### 4.4 Stress test
 Survival in months = (savings − one-off cost) ÷ monthly shortfall. Rate rises only affect reducing-balance loans. With income down 30% and rates up 2%, the shortfall is 3,815,500 ₫ a month and savings last **10.5 months**.
 
-### 4.4 Groups and splits (`data.js`, `split.js`)
+### 4.5 Groups and splits (`data.js`, `split.js`)
 - **Balance** per member = what they paid − their shares ± settlements. Only fully confirmed, non-deleted expenses count. Several payers are supported.
 - **Netting** is greedy: the largest debtor pays the largest creditor until everyone is within 500 ₫.
 - **Split engine.** The AI or rules produce a *description*: payers, plus parts that are equal, exact, percent or shares. The engine then allocates:
@@ -196,7 +268,7 @@ Survival in months = (savings − one-off cost) ÷ monthly shortfall. Rate rises
   - Gemini returns payers {M2: 600k, M1: rest} and parts {M1, M2, M3 equal; M3 +100k exact}.
   - The engine allocates 267k, 267k and 366k (900k in total), and records M1 as having paid 300k.
 
-### 4.5 VietQR
+### 4.6 VietQR
 The QR codes use the standard NAPAS/EMVCo payload: bank BIN, account, amount and an ASCII note, with a CRC-16 checksum. A test checks it field by field against the specification.
 
 ---
@@ -211,7 +283,7 @@ The QR codes use the standard NAPAS/EMVCo payload: bank BIN, account, amount and
    - The answers to the 15 group questions.
 3. **Build in layers:** database migration → deterministic logic (split engine) → AI and parsing → screens → tests → deploy.
 4. **Verify without keys, then with them.**
-   - **Unit tests:** 41 `node --test` tests covering the engine, parser, split engine, Shelly's group logic (with the user's exact sentence), VietQR, the catalogue rules and email validation.
+   - **Unit tests:** 52 `node --test` tests in 11 files covering the engine, parser, split engine, Shelly's group logic (with the user's exact sentence), informal debts (arrangements, interest, overdue rules, forgive and repay intents, name matching, planning), the demo dataset, VietQR, the catalogue rules and email validation.
    - **Render tests:** every screen drawn in demo and signed-in mode, in both languages.
    - **Syntax check:** `npm run check` parses every browser script and server function.
    - **Database tests:** two simulated users run against the real database rules in a transaction, which cleans up after itself. 19 checks cover invites, admin limits, editing and deleting.
@@ -221,6 +293,8 @@ The QR codes use the standard NAPAS/EMVCo payload: bank BIN, account, amount and
    - `npm run deploy` uploads only the public website files to Cloudflare Pages.
    - `npm run setup:supabase` applies the schema, configures sign-in and secrets, deploys the functions, schedules reminders and writes the public config.
    - `npm run seed:products` loads the card catalogue.
+   - `node scripts/provision-demo.mjs` gives the demo dataset to existing accounts, once each.
+   - Each release bumps the service worker version; the network-first worker then reloads open tabs onto it.
 
 ---
 
@@ -274,22 +348,44 @@ Both were tested, and these are the errors that testing caught.
 - **Brevo** rejected the key until IP blocking was turned off for API keys.
 - **Gemini** keys now start with `AQ.`; it worked once the model was updated.
 
+### 6.4 Errors found since the last report
+
+Most of these were found by the first real users or by screenshot reviews of the new screens.
+
+| # | Error | Found by | Fix |
+|---|---|---|---|
+| 18 | **Creating a group failed** for real users: "new row violates row-level security policy for table group_members". The creator's own membership was written with `INSERT … ON CONFLICT DO NOTHING`, which Postgres also checks against the SELECT policy; the creator wasn't a member yet, so the row was rejected and groups were left with 0 members. | A real user | New migration: people can always read their own membership rows, so the creator's row passes the check. |
+| 19 | Users kept seeing the **previous release** after a deploy, because the service worker served cached files first. | Real users | Network-first service worker that falls back to the cache offline and reloads tabs when a new version activates. |
+| 20 | **Data lost on refresh:** a change made just before a refresh was dropped, because loading from the server overwrote it before it was sent. | A real user | Unsent changes are kept in a pending queue (`pendingKey`) and pushed before loading. |
+| 21 | An invited member (Hoai Anh) **never received the invite**: the app added the member but the separate invite row wasn't created. | A real user | A database trigger (`auto_invite`) now creates it, and a backfill created the missing ones. |
+| 22 | **Card backs in the home row were blank:** a card with automatic width and a fixed aspect ratio inside a flex row collapsed to 0 width, so the text was clipped. | Screenshot review | Fixed 254 × 160 size; the back layout was checked in both languages. |
+| 23 | "**Dad**" didn't match the debt saved under "**Bố**", while removing accents made "me" match "**Mẹ**". | Unit tests for the new intents | A list of relative names in both languages, compared with accents kept. |
+| 24 | "Linh paid me back 20k" **created a new debt** from Linh. | Testing Shelly's replies | New repayment intent, checked before the debt parser. |
+| 25 | An unknown interest rate showed as **"≈0%"**, which reads as an interest-free loan. | Screenshot review | Shows "Rate unknown – please confirm later"; the payoff date is labelled as an estimate. |
+| 26 | The home composer's placeholder was cut off and tile labels wrapped onto two lines. | Screenshot review | Shorter placeholder and adjusted tile layout. |
+| 27 | The plan's "What this plan includes" list was cut off on one line, hiding most informal debts. | Screenshot review for this report | Allowed the line to wrap. |
+| 28 | The **Owed to you** tile on Loans didn't fill the screen width, because it's a button rather than a section. | Screenshot review for this report | Full-width, left-aligned tile. |
+
 ---
 
 ## 7. Main limitations
 
-**Not yet tried by real users**
-- The invite, accept, chat and @shelly flow has been tested with simulated users at the database level and in the demo, but not yet with two real Google accounts.
+**Early real use**
+- Seven real accounts now use the live site, and their first sessions found errors 18 to 21. Groups have only been tried in two small real groups (FinTech Fellowship and VinUni), so more problems with invites and live updates are likely.
+- The demo dataset is fictional. Users have to clear it before their own numbers mean anything, and records they add alongside it are mixed with demo ones until then.
 - Email comes from a Gmail address through Brevo, so it may land in spam until a domain is bought. The free plan sends 300 emails a day.
 
 **Finance model**
 - **Avalanche with flat-rate loans (still open):** Avalanche ranks loans by *current* effective rate. For flat loans that rises as the balance falls, while prepaying doesn't reduce the monthly interest. On the sample data Avalanche (26.56M) costs slightly more than Snowball (26.47M). The recommendation is still correct, because it picks by simulated total cost; only the Avalanche row in *Why?* is misleading. The fix is to rank flat loans by the interest saved by paying them off.
 - **Fixed assumptions:** income, costs and rates stay constant, with no late fees or minimum-payment rules. Time moves in whole months, and only VND is supported.
+- **Informal debts are simplified:** interest is simple only (no compounding), flexible debts are planned at one fixed monthly amount, and money owed *to* the user is never counted as future income.
+- **Unknown rates:** a loan with an unknown rate and term is simulated as a reducing-balance loan, which can understate the cost of a flat-rate loan until the user fills it in.
 
 **AI and language**
 - **Rules fallback:** it covers common phrasing but not complex sentences. Gemini covers those, but on the free tier it can be busy.
 - **Privacy:** member names and emails are masked before going to Gemini, but other free text isn't, and Google may use free-tier data.
 - **Replies to Shelly:** they need `@shelly` or a tap on its buttons, by design, so Shelly never reads untagged messages.
+- **New intents are rule-based:** forgiving and repaying are recognised by the rules in English and Vietnamese. Unusual wording falls through to the debt parser or to Gemini, which may read it as a new debt; the confirm card is the safeguard.
 
 **Product**
 - **Payments:** no automatic bank checks; users mark payments as paid.
@@ -299,6 +395,6 @@ Both were tested, and these are the errors that testing caught.
 - **Desktop:** the whole app sits inside a phone-sized frame.
 
 **Engineering and compliance**
-- **Code structure:** plain scripts sharing global state, at about 6,700 lines of JavaScript, SQL and TypeScript. That's manageable now, but it would benefit from modules as the code grows.
+- **Code structure:** plain scripts sharing global state, at about 6,800 lines of JavaScript, SQL and TypeScript. That's manageable now, but it would benefit from modules as the code grows.
 - **Testing gaps:** there are no automated end-to-end tests with real accounts and no accessibility audit beyond contrast, keyboard and reduced-motion checks.
 - **Legal review:** before a public launch, `privacy.html` needs review under Vietnam's personal data decree (Decree 13/2023), along with the credit card wording and permission to use bank artwork.
